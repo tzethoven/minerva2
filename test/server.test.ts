@@ -25,9 +25,8 @@ after(() => {
 });
 
 /** A v2 server on a fresh Spaces root, scripted with `steps`. */
-async function server(steps: Step[], tps?: number) {
-  const root = spacesRoot("sport");
-  roots.push(root);
+async function server(steps: Step[], tps?: number, root = spacesRoot("sport")) {
+  if (!roots.includes(root)) roots.push(root);
   const child = spawn(process.execPath, ["--experimental-strip-types", "--no-warnings", CHILD], {
     env: { PATH: process.env.PATH, SPACES_ROOT: root, STEPS: JSON.stringify(steps), TPS: tps ? String(tps) : "" },
     stdio: ["ignore", "pipe", "inherit"],
@@ -39,6 +38,13 @@ async function server(steps: Step[], tps?: number) {
   });
   const base = `http://127.0.0.1:${port}`;
   return {
+    root,
+    /** What `docker stop` and `docker restart` send: SIGTERM, then wait for the exit. */
+    terminate: () =>
+      new Promise<number | null>((resolve) => {
+        child.once("exit", (code) => resolve(code));
+        child.kill("SIGTERM");
+      }),
     get: async (path: string) => {
       const response = await fetch(base + path);
       return { status: response.status, body: (await response.json()) as Record<string, any> };
@@ -189,3 +195,27 @@ test("what v2 does not do yet is refused with a sentence, not missing silently",
   shell.close();
 });
 
+
+test("a restart mid-answer — SIGTERM, as docker restart sends — loses nothing the owner sees", async () => {
+  const first = await server([{ text: LONG }], 30);
+  const phone = first.socket();
+  const { sessionFile } = await phone.until((f) => f.type === "ready", "ready");
+  phone.send({ type: "prompt", text: "Tell me everything." });
+  await phone.event("message_update", "the answer streaming");
+  const exit = await first.terminate();
+  assert.equal(exit, 0, "shut down cleanly, without waiting for the open socket");
+
+  // The same Spaces root, a new process, and a Model that answers again.
+  const second = await server([{ text: "Picked up where I left off." }], undefined, first.root);
+  const again = second.socket(sessionFile);
+  await again.until((f) => f.type === "ready", "ready after the restart");
+  await again.event("agent_settled", "the Turn to settle after the restart");
+
+  const history = await second.get(`/api/spaces/sport/history?conversation=${sessionFile}`);
+  const said = history.body.entries.map((e: any) => [e.message.role, e.message.stopReason ?? null]);
+  assert.deepEqual(said.at(0), ["user", null]);
+  assert.deepEqual(said.at(-1), ["assistant", "stop"]);
+  assert.equal(history.body.entries.filter((e: any) => e.message.role === "user").length, 1, "the message was not sent twice");
+  assert.match(JSON.stringify(history.body.entries.at(-1).message.content), /Picked up where I left off/);
+  again.close();
+});

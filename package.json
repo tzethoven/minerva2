@@ -9,6 +9,7 @@
   },
   "scripts": {
     "start": "node --experimental-strip-types --no-warnings src/main.ts",
+    "deploy": "docker compose --env-file ~/Documents/host-only/secrets/minerva2.env up -d --build",
     "send": "node --experimental-strip-types --no-warnings src/cli.ts",
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types --test-timeout=60000 --test \"test/*.test.ts\" \"test/*.test.js\""

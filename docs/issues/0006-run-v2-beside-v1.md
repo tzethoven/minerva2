@@ -2,6 +2,8 @@
 
 **Type**: HITL — the owner Deploys on the Host.
 
+**Status**: ready for the owner (steps below)
+
 ## Why
 
 Before a Switch, v2 has to be lived with. It runs alongside v1 on a copy of the Spaces, never the real
@@ -9,18 +11,82 @@ ones (`docs/adr/0002`: two writers on one Space is not supported).
 
 ## What to build
 
-- `Dockerfile` and `compose.yml` in v1's shape: tailnet-only port binding, env file named at Deploy,
-  container `minerva2`, a different port from v1.
-- `npm run deploy` naming `~/Documents/host-only/secrets/minerva2.env`.
-- A note of what the owner runs on the Host, in this order: copy the Spaces root, create the env file,
-  Deploy.
+- [x] `Dockerfile` and `compose.yml` in v1's shape: tailnet-only port binding, env file named at
+      Deploy, container `minerva2`, port 7374 beside v1's 7373, a 1 GB memory ceiling.
+- [x] `npm run deploy` naming `~/Documents/host-only/secrets/minerva2.env`.
+- [x] Startup refuses, with a sentence, a Model pi-ai does not know or a provider with no credential
+      — v1's `assertConfiguredModelUsable`, so a bad env file is a container that exits rather than
+      a Shell whose every Turn ends `no_model`.
+- [x] What the owner runs on the Host, below.
+
+The two variables that decide *where* v2 runs are named differently from v1's — `MINERVA2_HOST` and
+`MINERVA2_SPACES_ROOT` — so pasting v1's env file cannot point v2 at v1's Spaces. Everything else
+keeps v1's name.
+
+## On the Host
+
+**1. Copy the Spaces**, without v1's Conversations: v2 does not read `.sessions/` (importing them is
+0005), and the Host's disk is nearly full. Check the size first.
+
+```
+du -sh <v1 spaces root>
+rsync -a --exclude .sessions <v1 spaces root>/ ~/minerva2-spaces/
+```
+
+**2. Write the env file**, `~/Documents/host-only/secrets/minerva2.env`: v1's credentials, and the
+two v2 names.
+
+```
+MINERVA2_HOST=<the Host's tailnet IP, as in minerva.env>
+MINERVA2_SPACES_ROOT=/Users/tzethoven/minerva2-spaces
+AWS_BEARER_TOKEN_BEDROCK=<as in minerva.env>
+SERPER_API_KEY=<as in minerva.env>
+```
+
+**3. Deploy**, after reading the diff of `Dockerfile` and `compose.yml` (see the note below):
+
+```
+cd ~/Documents/code/personal-projects/minerva2
+docker compose --env-file ~/Documents/host-only/secrets/minerva2.env up -d --build
+docker logs minerva2
+```
+
+The log should end with `listening on http://0.0.0.0:7374`, the read root, `web: …` and the Spaces.
+An exit instead names what to fix.
+
+**4. Open it** from macbook-new and a phone: `http://<Host tailnet IP>:7374`.
+
+**5. Restart it mid-answer**: ask for something long, and while it streams run
+`docker restart minerva2`. The page reconnects; the answer carries on and settles once.
+
+**6. Note the memory** here: `docker stats --no-stream minerva2`.
+
+**A note on running this on the Host.** The devbox's own `docs/adr/0006` says the Host runs nothing
+inside the Mount, `git` and `docker compose` included, because both read agent-written files
+(`.git/config`, `compose.yml`, the `Dockerfile`) with the owner's privileges. The Devbox's
+`AGENTS.md` says the owner pushes from the Host in the Mount, and v1 already Deploys this way, so
+this follows current practice — but `compose.yml` here is agent-written and Docker on the Host runs
+it with Docker's privileges. It is short on purpose; read it before step 3.
 
 ## Acceptance criteria
 
 - [ ] The owner opens v2 from macbook-new and a phone over the tailnet, on a copied Space.
 - [ ] A `docker restart minerva2` in the middle of a Turn loses nothing the owner can see.
+      *Rehearsed in the Devbox* by `test/server.test.ts`: SIGTERM mid-answer, the process exits 0
+      without waiting for the open socket, a new process on the same Spaces root picks the Turn up,
+      and the Conversation has one message from the owner and one settled answer.
 - [ ] Container memory is noted here, because the Host has 8 GB and is already running v1.
 - [ ] v1 is untouched throughout.
+
+## What preparing it found
+
+- **The image cannot be built in the Devbox** (no Docker daemon). What was checked instead: a
+  clean `npm ci --omit=dev` from the lockfile (94 packages, 139 MB, no dev dependencies), and the
+  image's exact `CMD` serving the Shell and `/api/spaces` from that tree.
+- **`bash` spills are not cleaned up** (0003) and land in the container's `/tmp`. A Deploy recreates
+  the container and empties it; a container that runs for weeks does not. Worth a look at step 6.
+- **No agent-directory volume.** v1 keeps pi's `auth.json` and settings in a named volume; v2 has
+  neither, so the Spaces mount is the only state.
 
 ## Blocked by
 

@@ -1,0 +1,38 @@
+# Minerva 2, beside v1 and never on v1's Spaces (docs/issues/0006, docs/adr/0002).
+#
+# Deploy, on the Host:
+#   docker compose --env-file ~/Documents/host-only/secrets/minerva2.env up -d --build
+#
+# Every variable comes from that env file. The names are v1's, except the two that
+# decide *where* v2 runs — MINERVA2_HOST and MINERVA2_SPACES_ROOT — which are
+# deliberately different, so pasting v1's env file cannot point v2 at v1's Spaces.
+
+services:
+  minerva2:
+    build: .
+    container_name: minerva2
+    restart: unless-stopped
+    # The Host has 8 GB and is already running v1. One v2 process measured about
+    # 93 MB in the tests; this is the ceiling, not the expectation.
+    mem_limit: 1g
+    ports:
+      # The tailnet interface only, never 0.0.0.0 (v1 docs/adr/0001). Beside v1's 7373.
+      - "${MINERVA2_HOST:?no MINERVA2_HOST — set the Host's tailnet IP in minerva2.env}:${MINERVA2_PORT:-7374}:7374"
+    volumes:
+      # A *copy* of the Spaces. Two Minervas writing one Space's Memory is not
+      # supported (docs/adr/0002). Compose does not expand `~`: an absolute path.
+      - ${MINERVA2_SPACES_ROOT:?no MINERVA2_SPACES_ROOT — the copy of the Spaces, as an absolute path}:/spaces
+    environment:
+      # Only the credential for MINERVA_PROVIDER is needed; Minerva 2 checks it at
+      # startup and exits with a sentence if it is missing (src/config.ts).
+      AWS_BEARER_TOKEN_BEDROCK: ${AWS_BEARER_TOKEN_BEDROCK:-}
+      AWS_REGION: ${AWS_REGION:-eu-central-1}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      MINERVA_PROVIDER: ${MINERVA_PROVIDER:-amazon-bedrock}
+      MINERVA_MODEL: ${MINERVA_MODEL:-eu.anthropic.claude-opus-5-5}
+      SERPER_API_KEY: ${SERPER_API_KEY:-}
+      # Inside the container: the mount point above, and every interface — the
+      # port binding is what limits reachability.
+      MINERVA_SPACES_ROOT: /spaces
+      MINERVA_HOST: 0.0.0.0
+      MINERVA_PORT: "7374"

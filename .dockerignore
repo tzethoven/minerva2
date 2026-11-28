@@ -1,0 +1,7 @@
+node_modules
+.git
+*.log
+test
+docs
+# Never bake a credential into an image layer; compose injects it at runtime.
+.env

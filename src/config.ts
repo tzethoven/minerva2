@@ -48,3 +48,24 @@ export function configFromEnv(env: NodeJS.ProcessEnv = process.env): Config {
     model: { provider: providerName, modelId: env.MINERVA_MODEL ?? "eu.anthropic.claude-opus-5-5" },
   };
 }
+
+const credentialEnvVar: Record<string, string> = {
+  "amazon-bedrock": "AWS_BEARER_TOKEN_BEDROCK",
+  openrouter: "OPENROUTER_API_KEY",
+};
+
+/**
+ * Refuse to start rather than serve a Shell whose every Turn will end
+ * `no_model` (v1 `src/model.ts`, `assertConfiguredModelUsable`). Two questions,
+ * each with its own sentence: is the Model in the provider's catalogue, and does
+ * the provider have a credential.
+ */
+export async function assertModelUsable(config: Config): Promise<void> {
+  const { provider, modelId } = config.model;
+  if (!config.models.getModel(provider, modelId)) {
+    throw new Error(`MINERVA_MODEL "${modelId}" is not a Model pi-ai knows for ${provider}.`);
+  }
+  if (!(await config.models.checkAuth(provider))) {
+    throw new Error(`no credential for ${provider}: set ${credentialEnvVar[provider] ?? "its credential"} in the env file named at Deploy.`);
+  }
+}

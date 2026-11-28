@@ -14,6 +14,11 @@ yet; `docs/issues/0002` lists exactly what answers "not in Minerva 2 yet".
 ```bash
 npm test                                  # in-memory Store, real kills, v1's Shell against v2
 MINERVA_SPACES_ROOT=~/spaces npm start    # the server, on :7374 beside v1's :7373
+```
+
+Deploying beside v1, on the Host, is `docs/issues/0006`.
+
+```bash
 MINERVA_SPACES_ROOT=~/spaces MINERVA_PROVIDER=amazon-bedrock \
   npm run send -- <space> "<message>" [--request-id <id>]
 ```

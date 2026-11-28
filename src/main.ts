@@ -10,7 +10,7 @@
 
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 
-import { configFromEnv } from "./config.ts";
+import { assertModelUsable, configFromEnv } from "./config.ts";
 import { fencedEnvironmentFor } from "./fence.ts";
 import { Minerva } from "./minerva.ts";
 import { createMinervaServer } from "./server.ts";
@@ -21,6 +21,7 @@ import { sqliteStoreFor } from "./store.ts";
 let config;
 try {
   config = configFromEnv();
+  await assertModelUsable(config);
 } catch (error) {
   console.error(`[minerva2] ${error instanceof Error ? error.message : error}`);
   process.exit(1);
