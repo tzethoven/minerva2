@@ -18,6 +18,9 @@ const providers: Record<string, () => Provider> = {
 
 export interface Config {
   spacesRoot: string;
+  /** How far a Conversation may read (v1 docs/adr/0012). Default: the Spaces root. */
+  readRoot: string;
+  serperApiKey?: string;
   host: string;
   port: number;
   models: Models;
@@ -33,8 +36,11 @@ export function configFromEnv(env: NodeJS.ProcessEnv = process.env): Config {
   }
   const models = createModels();
   models.setProvider(provider());
+  const spacesRoot = env.MINERVA_SPACES_ROOT ?? `${homedir()}/spaces`;
   return {
-    spacesRoot: env.MINERVA_SPACES_ROOT ?? `${homedir()}/spaces`,
+    spacesRoot,
+    readRoot: env.MINERVA_READ_ROOT ?? spacesRoot,
+    serperApiKey: env.SERPER_API_KEY || undefined,
     host: env.MINERVA_HOST ?? "127.0.0.1",
     // v1 listens on 7373; v2 beside it on the next port (docs/issues/0006).
     port: Number(env.MINERVA_PORT ?? "7374"),

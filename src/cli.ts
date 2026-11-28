@@ -18,7 +18,7 @@ import { randomUUID } from "node:crypto";
 import { parseArgs } from "node:util";
 
 import { configFromEnv } from "./config.ts";
-import { nodeEnvironmentFor } from "./environment.ts";
+import { fencedEnvironmentFor } from "./fence.ts";
 import { Minerva } from "./minerva.ts";
 import { localSpaceFiles } from "./space-files.ts";
 import { spaceIn } from "./spaces.ts";
@@ -49,7 +49,8 @@ const minerva = new Minerva({
   models: config.models,
   model: config.model,
   storeFor: sqliteStoreFor,
-  environmentFor: nodeEnvironmentFor,
+  environmentFor: fencedEnvironmentFor(config.readRoot),
+  serperApiKey: config.serperApiKey,
   filesFor: localSpaceFiles,
   onReport: (_space, report) => console.error(`[minerva2] ${report.kind}:`, report.error),
 });

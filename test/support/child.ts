@@ -24,7 +24,7 @@ import { defineExtension, wrapTool } from "@earendil-works/pi-durable";
 import { createWriteTool } from "@earendil-works/pi-durable/tools";
 import { appendFileSync } from "node:fs";
 
-import { nodeEnvironmentFor } from "../../src/environment.ts";
+import { fencedEnvironmentFor } from "../../src/fence.ts";
 import { Minerva } from "../../src/minerva.ts";
 import { localSpaceFiles } from "../../src/space-files.ts";
 import { spaceIn } from "../../src/spaces.ts";
@@ -57,7 +57,7 @@ const minerva = new Minerva({
   models,
   model,
   storeFor: sqliteStoreFor,
-  environmentFor: nodeEnvironmentFor,
+  environmentFor: fencedEnvironmentFor(env.SPACES_ROOT!),
   filesFor: localSpaceFiles,
   extensions: [SlowWrite],
   onReport: (_space, report) => emit({ event: "report", kind: report.kind }),

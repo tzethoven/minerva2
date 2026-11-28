@@ -7,8 +7,9 @@
  */
 
 import { defineExtension, section } from "@earendil-works/pi-durable";
-import { createReadTool, createWriteTool } from "@earendil-works/pi-durable/tools";
+import { createBashTool, createEditTool, createReadTool, createWriteTool } from "@earendil-works/pi-durable/tools";
 
+import { sayingRefusals } from "./fence.ts";
 import type { SpaceFiles } from "./seams.ts";
 import type { Space } from "./spaces.ts";
 
@@ -24,13 +25,17 @@ export function spaceBrief(space: Space, files: SpaceFiles) {
 }
 
 /**
- * The tools a Conversation has for docs/issues/0001: `read` and `write`.
+ * The tools a Conversation has: Pi Durable's `read`, `write`, `edit` and `bash`.
  *
- * `write` is not replay-safe in Pi Durable, which is what the kill test relies on:
- * a `write` cut off by a crash is reported to the Model as interrupted, never
- * rerun. `edit`, `bash`, the fence and the web tools are docs/issues/0003.
+ * They are unfenced here and fenced by where they run: every one of them reaches
+ * files only through the Execution Environment, which is `src/fence.ts`. `bash`
+ * is outside the fence by decision (v1 docs/adr/0012) and runs in the Space.
+ *
+ * `write`, `edit` and `bash` are not replay-safe, which is what makes a call a
+ * crash cut off reported to the Model as interrupted rather than run twice
+ * (docs/issues/0001).
  */
 export const SpaceTools = defineExtension({
   name: "minerva.space-tools",
-  tools: [createReadTool(), createWriteTool()],
+  tools: [createReadTool(), createWriteTool(), createEditTool(), createBashTool()].map(sayingRefusals),
 });

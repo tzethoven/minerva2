@@ -11,7 +11,7 @@
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 
 import { configFromEnv } from "./config.ts";
-import { nodeEnvironmentFor } from "./environment.ts";
+import { fencedEnvironmentFor } from "./fence.ts";
 import { Minerva } from "./minerva.ts";
 import { createMinervaServer } from "./server.ts";
 import { localSpaceFiles } from "./space-files.ts";
@@ -30,7 +30,8 @@ const minerva = new Minerva({
   models: config.models,
   model: config.model,
   storeFor: sqliteStoreFor,
-  environmentFor: nodeEnvironmentFor,
+  environmentFor: fencedEnvironmentFor(config.readRoot),
+  serperApiKey: config.serperApiKey,
   filesFor: localSpaceFiles,
   onReport: (space, report) => console.error(`[minerva2] ${space.name}: ${report.kind}`, report.error),
 });
@@ -39,6 +40,8 @@ const { server, stop } = createMinervaServer({ minerva, spacesRoot: config.space
 server.listen(config.port, config.host, () => {
   console.log(`[minerva2] listening on http://${config.host}:${config.port}  (pid ${process.pid})`);
   console.log(`[minerva2] spaces root: ${config.spacesRoot}`);
+  console.log(`[minerva2] read root: ${config.readRoot}  (writes are confined to each Space)`);
+  console.log(`[minerva2] web: fetch on, public internet only; search ${config.serperApiKey ? "on" : "off (SERPER_API_KEY unset)"}`);
   console.log(`[minerva2] model: ${config.model.provider}/${config.model.modelId}`);
   for (const space of listSpaces(config.spacesRoot)) console.log(`[minerva2]   ${space.name}`);
 });

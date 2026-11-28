@@ -33,6 +33,7 @@ import { SpaceTools, spaceBrief } from "./extensions.ts";
 import type { EnvironmentFor, SpaceFilesFor, StoreFor } from "./seams.ts";
 import type { Space } from "./spaces.ts";
 import { textOf, type V1ConversationRow } from "./v1-shapes.ts";
+import { webTools } from "./web.ts";
 
 export interface MinervaOptions {
   models: Models;
@@ -42,9 +43,11 @@ export interface MinervaOptions {
   environmentFor: EnvironmentFor;
   filesFor: SpaceFilesFor;
   settings?: HarnessSettings;
+  /** Serper's key. Unset, a Conversation has `web_fetch` and no `web_search` (v1 docs/adr/0013). */
+  serperApiKey?: string;
   /**
    * Installed after Minerva's own, so a later one can replace or wrap a tool by
-   * name. How a composition root adds behaviour without \`src/\` knowing why.
+   * name. How a composition root adds behaviour without `src/` knowing why.
    */
   extensions?: Extension[];
   onReport?: (space: Space, report: Report) => void;
@@ -83,10 +86,11 @@ export class Minerva {
   }
 
   async #open(space: Space, context: Context): Promise<Harness> {
-    const { models, storeFor, environmentFor, filesFor, settings, extensions, onReport } = this.#options;
+    const { models, storeFor, environmentFor, filesFor, settings, serperApiKey, extensions, onReport } = this.#options;
     const registry = createRegistry();
     registry.install(spaceBrief(space, filesFor(space)));
     registry.install(SpaceTools);
+    registry.install(webTools(serperApiKey));
     for (const extension of extensions ?? []) registry.install(extension);
     const harness = await Harness.open(
       await storeFor(space, context),
@@ -105,7 +109,7 @@ export class Minerva {
   }
 
   /**
-   * The Space's root Conversation: the one \`src/cli.ts\` and the kill tests talk
+   * The Space's root Conversation: the one `src/cli.ts` and the kill tests talk
    * to. It is an ordinary Conversation and is listed like any other once it has a
    * message.
    */
@@ -121,7 +125,7 @@ export class Minerva {
   }
 
   /**
-   * One of the owner's Conversations by id, or \`undefined\`.
+   * One of the owner's Conversations by id, or `undefined`.
    *
    * A Conversation some task owns — a subagent's, later an Errand's — is not the
    * owner's to open, and is refused the way a missing one is.
@@ -170,7 +174,7 @@ export class Minerva {
    *
    * Whole, because v1's Shell draws a Conversation from one snapshot. Paged
    * underneath, so a long Conversation costs several reads rather than one
-   * unbounded one; the window a watch keeps is separate (\`src/server.ts\`).
+   * unbounded one; the window a watch keeps is separate (`src/server.ts`).
    */
   async entries(conversation: Conversation, context: Context): Promise<EntryRecord[]> {
     const all: EntryRecord[] = [];

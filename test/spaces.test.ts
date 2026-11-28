@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import { after, test } from "node:test";
 
-import { nodeEnvironmentFor } from "../src/environment.ts";
+import { fencedEnvironmentFor } from "../src/fence.ts";
 import { Minerva } from "../src/minerva.ts";
 import { localSpaceFiles } from "../src/space-files.ts";
 import { spaceIn } from "../src/spaces.ts";
@@ -26,7 +26,7 @@ function minerva(models: ReturnType<typeof scriptedModels>) {
     models: models.models,
     model: models.model,
     storeFor: memoryStoreFor(),
-    environmentFor: nodeEnvironmentFor,
+    environmentFor: fencedEnvironmentFor(root),
     filesFor: localSpaceFiles,
   });
 }

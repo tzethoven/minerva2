@@ -10,7 +10,7 @@
 
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 
-import { nodeEnvironmentFor } from "../../src/environment.ts";
+import { fencedEnvironmentFor } from "../../src/fence.ts";
 import { Minerva } from "../../src/minerva.ts";
 import { createMinervaServer } from "../../src/server.ts";
 import { localSpaceFiles } from "../../src/space-files.ts";
@@ -18,7 +18,7 @@ import { sqliteStoreFor } from "../../src/store.ts";
 import { scriptedModels, type Step } from "./faux.ts";
 
 const { models, model } = scriptedModels(JSON.parse(process.env.STEPS ?? "[]") as Step[], Number(process.env.TPS) || undefined);
-const minerva = new Minerva({ models, model, storeFor: sqliteStoreFor, environmentFor: nodeEnvironmentFor, filesFor: localSpaceFiles });
+const minerva = new Minerva({ models, model, storeFor: sqliteStoreFor, environmentFor: fencedEnvironmentFor(process.env.SPACES_ROOT!), filesFor: localSpaceFiles });
 const { server, stop } = createMinervaServer({ minerva, spacesRoot: process.env.SPACES_ROOT!, log: () => {} });
 server.listen(0, "127.0.0.1", () => {
   const address = server.address();
