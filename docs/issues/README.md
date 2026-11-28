@@ -8,7 +8,7 @@ person in the loop for a judgement no test can make, or a command only the owner
 
 | | Slice | Type | Blocked by | Status |
 | --- | --- | --- | --- | --- |
-| [0001](./0001-a-conversation-survives-a-kill-mid-turn.md) | A Conversation survives a kill mid-Turn | AFK | — | open |
+| [0001](./0001-a-conversation-survives-a-kill-mid-turn.md) | A Conversation survives a kill mid-Turn | AFK | — | done |
 | [0002](./0002-v1s-frontend-talks-to-v2.md) | v1's frontend talks to v2 | AFK | 0001 | open |
 | [0003](./0003-the-fence-is-the-execution-environment.md) | The fence is the Execution Environment | AFK | 0001 | open |
 | [0004](./0004-a-question-survives-a-restart.md) | A Question survives a restart | AFK | 0002 | open |

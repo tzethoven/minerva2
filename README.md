@@ -5,7 +5,14 @@ Minerva rebuilt on [Pi Durable](https://earendil.com/posts/pi-durable/). It is a
 moving from one to the other is a deploy change rather than a migration
 ([docs/adr/0001](./docs/adr/0001-minerva-2-is-a-separate-project-on-pi-durable.md)).
 
-Nothing is built yet. This repository holds the decisions and the first slices.
+**Built so far**: docs/issues/0001 — one Conversation per Space on Pi Durable over
+SQLite, which survives `kill -9` mid-Turn. There is no server or UI yet (0002).
+
+```bash
+npm test                                  # in-memory Store, plus real kills over SQLite
+MINERVA_SPACES_ROOT=~/spaces MINERVA_PROVIDER=amazon-bedrock \
+  npm run send -- <space> "<message>" [--request-id <id>]
+```
 
 ## Why a v2 at all
 
