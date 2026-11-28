@@ -15,6 +15,10 @@ import type { Models } from "@earendil-works/pi-ai";
 import {
   AssistantEntry,
   type Conversation,
+  type ConversationId,
+  type ConversationRecord,
+  type Cursor,
+  type EntryRecord,
   type Extension,
   createRegistry,
   Harness,
@@ -28,6 +32,7 @@ import {
 import { SpaceTools, spaceBrief } from "./extensions.ts";
 import type { EnvironmentFor, SpaceFilesFor, StoreFor } from "./seams.ts";
 import type { Space } from "./spaces.ts";
+import { textOf, type V1ConversationRow } from "./v1-shapes.ts";
 
 export interface MinervaOptions {
   models: Models;
@@ -99,10 +104,95 @@ export class Minerva {
     return harness;
   }
 
-  /** The Space's Conversation. */
+  /**
+   * The Space's root Conversation: the one \`src/cli.ts\` and the kill tests talk
+   * to. It is an ordinary Conversation and is listed like any other once it has a
+   * message.
+   */
   async conversation(space: Space, context: Context): Promise<Conversation> {
     const harness = await this.harness(space, context);
     return harness.root(context, { agent: { model: this.#options.model } });
+  }
+
+  /** A new Conversation in the Space, owned by nobody: the owner's. */
+  async create(space: Space, context: Context): Promise<Conversation> {
+    const harness = await this.harness(space, context);
+    return harness.createConversation({ ownership: { kind: "ownerless" }, agent: { model: this.#options.model } }, context);
+  }
+
+  /**
+   * One of the owner's Conversations by id, or \`undefined\`.
+   *
+   * A Conversation some task owns — a subagent's, later an Errand's — is not the
+   * owner's to open, and is refused the way a missing one is.
+   */
+  async open(space: Space, id: number, context: Context): Promise<Conversation | undefined> {
+    if (!Number.isSafeInteger(id)) return undefined;
+    const harness = await this.harness(space, context);
+    const conversation = await harness.conversation(id as ConversationId, context);
+    if (!conversation) return undefined;
+    const record = (await this.#records(harness, context)).find((r) => r.id === conversation.id);
+    return record && !record.owner ? conversation : undefined;
+  }
+
+  /**
+   * The owner's Conversations in the Space, newest first, as v1's sidebar lists
+   * them. One with no message yet is not listed, as in v1.
+   */
+  async list(space: Space, context: Context): Promise<V1ConversationRow[]> {
+    const harness = await this.harness(space, context);
+    const rows: (V1ConversationRow & { newest: number })[] = [];
+    for (const record of await this.#records(harness, context)) {
+      if (record.owner) continue;
+      const conversation = await harness.conversation(record.id, context);
+      if (!conversation) continue;
+      const entries = await this.entries(conversation, context);
+      const messages = entries.flatMap((e) => (e.kind === "pi.user" || e.kind === "pi.assistant" ? (e.model ?? []) : []));
+      const firstUser = messages.find((m) => m.role === "user");
+      if (!firstUser) continue;
+      const stamps = messages.map((m) => (m as { timestamp?: number }).timestamp).filter((t): t is number => typeof t === "number");
+      const created = stamps.length ? Math.min(...stamps) : undefined;
+      const newest = stamps.length ? Math.max(...stamps) : 0;
+      rows.push({
+        path: String(record.id),
+        firstMessage: textOf(firstUser),
+        created: created === undefined ? undefined : new Date(created).toISOString(),
+        modified: newest ? new Date(newest).toISOString() : undefined,
+        messageCount: messages.length,
+        newest,
+      });
+    }
+    return rows.sort((a, b) => b.newest - a.newest).map(({ newest: _, ...row }) => row);
+  }
+
+  /**
+   * A Conversation's whole transcript, oldest first.
+   *
+   * Whole, because v1's Shell draws a Conversation from one snapshot. Paged
+   * underneath, so a long Conversation costs several reads rather than one
+   * unbounded one; the window a watch keeps is separate (\`src/server.ts\`).
+   */
+  async entries(conversation: Conversation, context: Context): Promise<EntryRecord[]> {
+    const all: EntryRecord[] = [];
+    let cursor: Cursor | undefined;
+    do {
+      const page = await conversation.entries({ order: "ascending" }, 500, cursor, context);
+      all.push(...page.items);
+      cursor = page.next;
+    } while (cursor !== undefined);
+    return all;
+  }
+
+  async #records(harness: Harness, context: Context): Promise<ConversationRecord[]> {
+    const records: ConversationRecord[] = [];
+    let cursor: Cursor | undefined;
+    do {
+      const after = cursor;
+      const page = await harness.commit((tx) => tx.scanConversations({}, 500, after), context);
+      records.push(...page.items);
+      cursor = page.next;
+    } while (cursor !== undefined);
+    return records;
   }
 
   /**

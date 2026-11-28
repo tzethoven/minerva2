@@ -1,0 +1,1106 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <!-- `interactive-widget=resizes-content` shrinks the layout viewport when a
+         Chromium keyboard opens, so the composer rides above it for free. iOS
+         ignores it and `100dvh` does that job there (docs/issues/0024). -->
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
+    />
+    <meta name="theme-color" content="#282c34" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Minerva" />
+    <title>Minerva</title>
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/icon.svg" />
+    <link rel="icon" href="/icon.svg" />
+    <!-- Odysseus stylesheet; see static/THIRD-PARTY.md -->
+    <link rel="stylesheet" href="/style.css" />
+    <style>
+      /* Minerva-only rules. Everything else comes from the lifted stylesheet. */
+      .space-brief-missing { opacity: 0.55; }
+      /* Thinking is a panel, not a bubble: the lifted .thinking-* rules do the
+         work, and these are the parts Odysseus inlines on the element
+         (docs/issues/0013). */
+      .thinking-header-right { display: flex; align-items: center; gap: 6px; }
+      .thinking-elapsed { font-size: 11px; opacity: 0.45; font-variant-numeric: tabular-nums; }
+      .thinking-content-inner .thinking-block { white-space: pre-wrap; word-break: break-word; }
+      .thinking-content-inner .thinking-block + .thinking-block { margin-top: 10px; }
+      /* Failures must be impossible to miss; they were previously invisible. */
+      .msg-ai.minerva-error { border: 1px solid var(--red, #e06c75); max-width: 100%; }
+      .msg-ai.minerva-error .role { color: var(--red, #e06c75); text-transform: uppercase; font-size: 10px; }
+      .msg-ai.minerva-error .body { white-space: pre-wrap; word-break: break-word; }
+      .sidebar-brand-title { letter-spacing: 0.04em; font-size: 11px; opacity: 0.45; }
+      /* ── The sidebar's hierarchy ──────────────────────────────────────────
+         The sidebar has two levels and used to draw them as five equal siblings.
+         The Space is now the subject: it names the sticky header, and everything
+         below it is a Destination inside it (CONTEXT.md). Appearance left the
+         column entirely — it is the Shell's, not a Space's.
+
+         Every class here is Odysseus's own (`.model-picker-menu` for the
+         switcher, `.section-header-flex` for a section header,
+         `.sidebar-user-bar` for the pinned bottom bar) or carries the `minerva-`
+         prefix (docs/adr/0021). */
+      .sidebar-header {
+        flex-direction: column;
+        align-items: stretch;
+        justify-content: flex-start;
+        gap: 6px;
+        padding: 12px 10px 8px;
+        min-height: 0;
+      }
+      /* The brand stays right-aligned, which is what the lifted
+         `justify-content: flex-end` did before this header became a column — and
+         `.sidebar-brand-title` is positioned `left: -10px` there to pull back
+         against a 40px left pad this header no longer has, so without the reset it
+         hangs off the left edge. */
+      .sidebar-brand { justify-content: flex-end; }
+      .sidebar-brand-title { left: 0; }
+      /* The Space switcher. Spaces are made on the filesystem and there are a
+         handful, so a permanent list of them spent five rows saying what one row
+         can. In the sticky header, so the subject of the lists is still on screen
+         forty rows down.
+
+         Odysseus's `.model-picker-btn` / `.model-picker-menu` are borrowed for the
+         look and answered for the *place*: they were written for the composer's
+         chat bar, which is a 21px control that opens **upwards** into a wide pane,
+         and this is a 30px field that opens **downwards** inside a 240px column.
+         A borrowed class carries a position and a direction, not just a surface —
+         docs/adr/0021's third half. Each override below is one consequence of that. */
+      #space-switcher { position: relative; }
+      /* The trigger is a field, not a ghost. Odysseus's is `background: none;
+         border: 1px solid transparent` and only grows a box on hover, which is right
+         among the chat bar's other icon buttons and wrong for the one pressable thing
+         in the sidebar header. `height: 21px` comes from that bar too, and this sets
+         13px text in it, so the box has to be re-sized as well as re-drawn.
+
+         Every colour here is a mix against `--fg`, never `--panel` or `--bg`: the
+         Themes invert (dark is `--panel: #111` on `--bg: #282c34`, light is `#fff` on
+         `#f5f5f5`), so a surface named after either one reads as raised in half the
+         Themes and sunken in the other half. A mix against `--fg` always moves away
+         from the surface it sits on. */
+      #space-switch {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        height: auto;
+        min-height: 30px;
+        padding: 0 8px;
+        font-size: 13px;
+        border-radius: 6px;
+        color: var(--fg);
+        background: color-mix(in srgb, var(--fg) 6%, transparent);
+        border-color: color-mix(in srgb, var(--fg) 14%, transparent);
+      }
+      #space-switch:hover,
+      #space-switch[aria-expanded="true"] {
+        background: color-mix(in srgb, var(--fg) 10%, transparent);
+        border-color: var(--border);
+      }
+      /* Two chevrons, up and down: the sidebar's other chevrons are disclosure
+         triangles that rotate right→down over content that appears *in the flow*,
+         and this is not that. It swaps a value, and it says so with the mark that
+         has always meant "this can be swapped" — so the header row cannot be read as
+         a fourth collapsible section. No rotation, because neither half of it is
+         standing in for the other. */
+      .minerva-switch-chevron {
+        display: inline-flex;
+        flex: none;
+        opacity: 0.45;
+        transition: opacity 0.15s;
+      }
+      #space-switch:hover .minerva-switch-chevron,
+      #space-switch[aria-expanded="true"] .minerva-switch-chevron { opacity: 0.75; }
+      /* The popover, re-anchored downwards. `bottom: auto` is the load-bearing line:
+         `.model-picker-menu` is a drop-*up* (`bottom: calc(100% + 16px)`), and an
+         absolutely positioned box given `top`, `bottom` and `height: auto` is
+         over-constrained — its height resolves to the gap between them, which here is
+         negative, so the menu was clamped to zero and `max-height` could not help.
+         The shadow and the transform origin are the same mistake in light and in
+         motion: `0 -4px 20px` is cast upward and `bottom right` grows from the wrong
+         corner for something that opens below its trigger.
+
+         `min-width: 0` answers Odysseus's 260px, which is wider than the 240px column
+         and is the whole of why the menu appeared to be cut off on the right. Left and
+         right at 0 make it exactly the field's width, which is what a `<select>`
+         popover does. */
+      #spaces-menu {
+        top: calc(100% + 4px);
+        bottom: auto;
+        left: 0;
+        right: 0;
+        width: auto;
+        min-width: 0;
+        max-width: none;
+        max-height: 50vh;
+        overflow-y: auto;
+        transform-origin: top left;
+        background: color-mix(in srgb, var(--fg) 8%, var(--panel));
+        border-color: color-mix(in srgb, var(--fg) 20%, transparent);
+        box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
+      }
+      /* Odysseus clips the column (`overflow: hidden`) so a collapsing sidebar can
+         animate its width to zero. `.sidebar.hidden` declares that clip itself, and
+         under 768px the vendored sheet already sets `overflow: visible !important` on
+         the drawer for exactly this reason — a popover in the column has to be able to
+         leave it. Minerva has no `.sidebar-resize-handle`, which is the only other
+         thing in there that escapes its box.
+
+         `z-index` is the other half, and freeing the overflow without it buys nothing:
+         `.sidebar` carries `backdrop-filter: blur(10px)`, which makes it a *stacking
+         context*, so `#spaces-menu`'s `z-index: 250` is sealed inside the sidebar and
+         cannot lift over `.chat-container` — which is positioned, comes later in the
+         document and so paints on top. A popover leaving the column would go *under*
+         the transcript. `1` is enough to beat an auto-z-index sibling, and stays below
+         the `250` Odysseus gives `.modal`, so Appearance and confirm still cover the
+         sidebar. */
+      .sidebar { overflow: visible; z-index: 1; }
+      /* The menu's own motion, rather than the borrowed `picker-roll-up`: those
+         keyframes were written for a menu that pops *up* out of the chat bar —
+         squashed, and shifted towards its trigger — and against `top left` the
+         shift is away from it, which read as the menu jumping before it grew.
+         These grow straight down from the field: the top border never moves, and
+         the close is the same journey backwards, which is the half the borrowed
+         set never gave Minerva, because Odysseus's `.closing` class was only ever
+         added by Odysseus's own JS. */
+      #spaces-menu {
+        animation: minerva-space-menu-open 0.14s ease-out;
+      }
+      #spaces-menu.closing {
+        animation: minerva-space-menu-close 0.12s ease-in forwards;
+      }
+      @keyframes minerva-space-menu-open {
+        from { opacity: 0; transform: scaleY(0.92); }
+        to { opacity: 1; transform: scaleY(1); }
+      }
+      @keyframes minerva-space-menu-close {
+        from { opacity: 1; transform: scaleY(1); }
+        to { opacity: 0; transform: scaleY(0.92); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #spaces-menu, #spaces-menu.closing { animation: none; }
+      }
+      /* Section headers: 10px labels against 13px rows is the whole hierarchy
+         signal, so no icons — with three sections, all permanently labelled, an
+         icon carries nothing a word does not. Collapsing is the lifted sheet's
+         own `.section.collapsed` rule and the chevron its own button. */
+      .sidebar .section-header-flex { padding: 6px 8px; }
+      .section-title-label {
+        font-size: 10px;
+        opacity: 0.5;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+      .section-header-flex:hover .section-title-label { opacity: 0.8; }
+      .sidebar .section-collapse-chevron { opacity: 0.35; }
+      /* Memory is collapsed at rest, so a Turn that writes it would otherwise
+         leave no trace anywhere in the Shell. The dot is the cheap half of the
+         signal docs/issues/0019 asked for; expanding clears it. */
+      .sidebar-notif-dot {
+        display: inline-block;
+        width: 5px;
+        height: 5px;
+        border-radius: 50%;
+        background: var(--red);
+        margin-left: 6px;
+        flex: none;
+      }
+      /* Starting a Conversation is a verb, not a place: it sits above the three
+         Destination sections and is never drawn like a row inside one. */
+      .minerva-new-conversation { margin: 4px 0 8px; gap: 4px !important; }
+      .minerva-new-conversation .sidebar-action-icon { stroke: var(--red); flex: none; }
+      /* Appearance is below the sidebar's floor, outside `.sidebar-inner`, so it
+         never scrolls with a Space's lists and cannot read as one of them. */
+      .sidebar-user-bar {
+        border-top: 1px solid color-mix(in srgb, var(--fg) 10%, transparent);
+        padding: 8px 10px;
+        min-height: 0;
+        cursor: pointer;
+      }
+      .sidebar-user-bar:hover { background: color-mix(in srgb, var(--fg) 5%, transparent); }
+      /* The whole bar is the button, so the whole bar is what lights. The lifted
+         `.user-bar-left:hover` paints a second, rounded tint inside it — right in
+         Odysseus, where the left half is a user badge beside separate action
+         buttons, and a double hover here where the label is all there is.
+
+         Frosted forces the bar `transparent !important` at rest, which would also
+         swallow the bar's hover and leave that Theme with none at all — so the
+         hover there has to be `!important` too. */
+      #appearance-bar .user-bar-left:hover { background: none; }
+      body.theme-frosted #appearance-bar:hover {
+        background: color-mix(in srgb, var(--fg) 5%, transparent) !important;
+      }
+      .user-bar-name { font-size: 12px; opacity: 0.6; }
+      /* ── A Destination row ───────────────────────────────────────────────
+         No fill at rest. The lifted `.list-item.active` paints a 10% rounded
+         block and `:hover` an 8% one, and with `margin: 0` a run of them fuses
+         into one tinted slab. An accent rule and full colour say "here" in two
+         pixels instead.
+
+         The rest state is a *text colour*, not `opacity`. Element opacity
+         multiplies the borders too, so a row at 0.72 going to 1 on hover also
+         brightened Memory's bottom hairline ~1.4x, and it is why the accent rule
+         was faint in the light Themes. Colour touches the text and nothing else. */
+      .sidebar .list-item {
+        border-radius: 0;
+        border-left: 2px solid transparent;
+        padding-left: 6px;
+        color: color-mix(in srgb, var(--fg) 72%, transparent);
+        background: transparent;
+      }
+      /* A row's text is spans, and the lifted `.list-item span { color: var(--fg) }`
+         is (0,1,1) — enough to beat inheritance from the row, which is how a rest
+         state made of `color` would have had no effect at all. `inherit` hands the
+         decision back to the row, where hover and active already make it. */
+      .sidebar .list-item span { color: inherit; }
+      /* Hover is the same idiom as selected at a different strength: a neutral
+         rule, so "the pointer is here" and "you are here" are never the same
+         statement. The accent belongs to exactly one row in the column. */
+      .sidebar .list-item:hover {
+        color: var(--fg);
+        background: color-mix(in srgb, var(--fg) 4%, transparent);
+        border-left-color: color-mix(in srgb, var(--fg) 45%, transparent);
+      }
+      .sidebar .list-item.active {
+        color: var(--fg);
+        background: transparent;
+        border-left-color: var(--red);
+      }
+      .sidebar .list-item.active:hover { border-left-color: var(--red); }
+      .sidebar .list-item.active > .grow { color: var(--red); }
+      /* Memory is the longest and densest list in every Space — 6–8 rows of path
+         plus marker plus size plus age, against 0–5 Conversations. The grey rule
+         brackets it as one group and the hairlines give the eye a rail.
+
+         Every one of these carries `.sidebar` for specificity, and that is the
+         whole of the hover bug. The lifted `.list-item:hover` and `.list-item.active`
+         both set `border-color: var(--red)` — all four sides, at (0,2,0) — and a
+         Conversation row never shows it because its other three borders are
+         `none`. A Memory row has a bottom hairline, so hovering one turned that
+         hairline accent-red: the wrong edge lighting up, in the colour that is
+         supposed to mean "you are here". (0,2,0) again, later in the cascade, is
+         what holds it. */
+      .sidebar .minerva-memory-item {
+        border-left-color: color-mix(in srgb, var(--fg) 18%, transparent);
+        border-bottom: 1px solid color-mix(in srgb, var(--fg) 7%, transparent);
+      }
+      .sidebar .minerva-memory-item:last-child { border-bottom: none; }
+      /* The row menu: zero width until hovered, so it costs nothing in layout or
+         attention, and permanently visible where there is no hover — which is
+         also the first way a phone can delete a Conversation, since Odysseus's
+         swipe gesture (docs/issues/0003) is not wired up. */
+      .session-menu-btn {
+        opacity: 0;
+        width: 0;
+        min-width: 0;
+        padding: 0 !important;
+        overflow: hidden;
+        flex: none;
+        transition: opacity 0.15s, width 0.15s;
+      }
+      .list-item:hover .session-menu-btn,
+      .session-menu-btn:focus-visible { opacity: 0.55; width: 20px; }
+      @media (hover: none) {
+        .session-menu-btn { opacity: 0.5; width: 24px; }
+      }
+      /* Odysseus hides the button outright below 768px because it expects a swipe
+         there (`style.css:8385`, `display: none !important`). That gesture is not
+         wired up, so on a phone this was the only route to deleting a Conversation
+         and it was gone. `!important` to answer theirs. */
+      @media (max-width: 768px) {
+        .session-menu-btn { display: inline-flex !important; opacity: 0.5; width: 24px; }
+      }
+      /* Renaming a Conversation is an inline edit *in the row* rather than a dialog
+         (docs/issues/0053), so the input has to sit where the label was and take the
+         same space: full width of the row, the row's own type, no box growing the
+         list by a pixel. The accent underline is the only thing that says it is
+         editable, which is enough — the caret is already in it.
+
+         The size is the **label's**, not the row's. A row's text is spans and the
+         lifted `.list-item span` sets 9.75px, so `font: inherit` alone picks up the
+         row's larger size and the Title jumps the moment it becomes editable — the one
+         thing an in-place edit must not do. Same number for the `⋯` menu's items,
+         which otherwise inherit the shell's body size and read as a different kind of
+         thing from the rows they act on. */
+      .minerva-rename-input {
+        flex: 1;
+        min-width: 0;
+        font: inherit;
+        font-size: 9.75px;
+        color: var(--fg);
+        background: transparent;
+        border: none;
+        border-bottom: 1px solid var(--red);
+        border-radius: 0;
+        padding: 0;
+        margin: 0;
+        outline: none;
+      }
+      .session-dropdown-menu .dropdown-item { font-size: 9.75px; }
+      /* Below 768px the lifted stylesheet makes a row label 14px — touch sizing — so
+         both of these follow it there rather than staying at the desktop size and
+         becoming the smallest text on a phone. */
+      @media (max-width: 768px) {
+        .minerva-rename-input,
+        .session-dropdown-menu .dropdown-item { font-size: 14px; }
+      }
+      /* ── A dialog ─────────────────────────────────────────────────────────
+         The lifted `.modal` is not a dialog: it is a *tool window* overlay, and it
+         is `background: none; backdrop-filter: none; pointer-events: none` on
+         purpose, so several of Odysseus's can be open, dragged and minimised over a
+         chat that stays usable. Minerva has no tool windows and both its overlays
+         are true dialogs, so this is what makes one — dim, blur, and accept the
+         click that dismisses it. `confirm.js` got all three by accident, from
+         Odysseus's own `#styled-confirm-overlay` id rule; Appearance borrowed the
+         class alone and so had no backdrop and a backdrop-click handler that could
+         never fire. Inventing the class rather than overriding `.modal` is
+         docs/adr/0021's rule; the borrow-can-also-subtract half is 0021's amendment.
+
+         Blur does the separating and the dim only helps, because a swatch previews
+         live: a Background has to stay recognisably itself behind this while it is
+         being chosen, and blur takes the transcript's legibility without taking the
+         Background's colour or motion. */
+      .minerva-dialog {
+        /* `!important` for exactly one reason: Odysseus's `#styled-confirm-overlay`
+           sets its own backdrop from an *id*, which no class can outrank, and the
+           point of this rule is that Minerva has one dialog shape rather than two. */
+        background: rgba(0, 0, 0, 0.35) !important;
+        backdrop-filter: blur(6px) !important;
+        pointer-events: auto;
+      }
+      /* Appearance: Odysseus sized its swatch grid for a modal, which is where it
+         now is — but the grid holds Minerva's sixteen Themes, so a Theme's name
+         still has to stay inside its own box. */
+      #appearance-modal .theme-grid {
+        grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+        gap: 6px;
+        margin: 4px 0 12px;
+      }
+      #appearance-modal .theme-swatch { padding: 5px 4px; font-size: 11px; line-height: 1.3; }
+      #appearance-modal .theme-swatch-name {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      #appearance-modal .theme-swatch-colors span { width: 12px; height: 12px; margin-left: -4px; }
+      #appearance-modal .theme-swatch-colors span:first-child { margin-left: 0; }
+      /* Question cards: the lifted .ask-user-* rules do the work; these are the
+         states Odysseus has no equivalent for. */
+      .minerva-ask-details { margin: -4px 0 10px; font-size: 11px; opacity: 0.62; line-height: 1.35; }
+      /* Messages a Revert in progress would drop. Nothing has been sent yet. */
+      .minerva-discarding { opacity: 0.3; }
+      /* ── The Context reading, which is also the Compact control ───────────────
+         The reading is a button (docs/issues/0057) and it now sits in the Composer's
+         control row rather than in the status line's `·` prose (docs/issues/0061),
+         so it takes that row's geometry and drops the word *Context*: the prose
+         needed the word, a gauge in a control row does not. The Shell decides where
+         to put its own reading (docs/issues/0056) — the Composer does not own it.
+         `tabular-nums` so 6% → 10% does not shuffle the row under a thumb. */
+      button.minerva-context { font-variant-numeric: tabular-nums; }
+      .msg.minerva-discarding .body { text-decoration: line-through; text-decoration-thickness: 1px; }
+      /* Answered or dismissed: on the record, not still asking. */
+      .ask-user-card.minerva-answered { opacity: 0.75; }
+      .ask-user-option.minerva-chosen { border-color: var(--accent, var(--red)); opacity: 1; }
+      .minerva-unanswered { font-style: italic; }
+      /* An answer is on the wire; the card is inert until the result lands. */
+      .ask-user-card.minerva-question-sent { opacity: 0.6; }
+      /* Revert, in the footer of a settled Question card (docs/issues/0060). Right
+         aligned like a message's, and on the card because that is where the act is. */
+      .minerva-question-footer {
+        display: flex;
+        justify-content: flex-end;
+        margin-top: 6px;
+      }
+      /* The warning for a Revert that commits on the card, next to its Cancel: the
+         commit may be a long way up the transcript, so the warning goes with it and
+         not into the composer strip (docs/issues/0004). */
+      .minerva-question-warning {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-top: 8px;
+        font-size: 12px;
+        line-height: 1.4;
+        opacity: 0.75;
+      }
+      .minerva-question-warning-text { flex: 1; }
+      #conversations:empty::after {
+        content: "No conversations yet";
+        display: block;
+        padding: 3px 8px;
+        font-size: 12px;
+        opacity: 0.5;
+      }
+      /* A Space with no Memory shows the section, not a gap: "nothing yet" and
+         "we are not showing you this" must not look the same (docs/issues/0019). */
+      #memory:empty::after {
+        content: "Nothing remembered yet";
+        display: block;
+        padding: 3px 8px;
+        font-size: 12px;
+        opacity: 0.5;
+      }
+      .minerva-memory-meta { font-size: 10px; opacity: 0.45; white-space: nowrap; }
+      /* Memory as folders. The rows stay one flat list (sidebar.js), so depth is
+         an indent on the row's first child rather than nesting — and a margin,
+         not padding, because the phone layout sets `.list-item` padding with
+         !important. */
+      .sidebar .minerva-memory-item > :first-child {
+        margin-left: calc(var(--minerva-depth, 0) * 14px);
+      }
+      .sidebar .minerva-memory-item[hidden] { display: none; }
+      /* Closed is the rotated one, as it is for a section header's chevron
+         (`.section.collapsed .section-collapse-chevron`), so a closed folder
+         points at the rows it is holding, and an open one points down them. */
+      .minerva-memory-folder-chevron {
+        flex: none;
+        opacity: 0.6;
+        transition: transform 0.12s ease;
+      }
+      .minerva-memory-folder:not(.open) > .minerva-memory-folder-chevron { transform: rotate(-90deg); }
+      /* The section header's dot, one level down. Its own class, because the
+         header's `.sidebar-notif-dot` is looked up by class to clear it. */
+      .minerva-memory-folder-dot {
+        flex: none;
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--accent, var(--red));
+      }
+      /* A Space's Modules: the other kind of destination (docs/adr/0016). Every
+         row opens a mini-app, so nothing here is inert. */
+      #modules:empty::after {
+        content: "No modules yet";
+        display: block;
+        padding: 3px 8px;
+        font-size: 12px;
+        opacity: 0.5;
+      }
+      /* The Space Brief is listed with Memory but is not Memory (CONTEXT.md). */
+      .minerva-memory-brief-marker { font-size: 10px; opacity: 0.5; flex: none; }
+      .minerva-memory-attachment-marker { font-size: 10px; opacity: 0.5; flex: none; }
+      /* A Memory file and a Module each take over the chat pane: not a split, which
+         no phone has room for, and not an overlay, which would be the first thing
+         in Minerva that means "Settings". Both are destinations rather than layers,
+         and the Conversation carries on behind (docs/adr/0016) — so the two views
+         are the same box, written once, and differ only in what is inside them.
+         A Module's own mini-app is in a shadow root inside `#module-slot`, so none
+         of these rules reach it; what reaches it is the Theme, through custom
+         properties (static/js/modules.js). */
+      .overlay-view-bar {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 6px 10px;
+        font-size: 12px;
+        border-bottom: 1px solid var(--border, #3b4048);
+      }
+      /* The way out of a Destination, in both views. An arrow rather than
+         "← Conversation": the bar's other two children are a name and an
+         arbitrary-length description, so something has to give when the bar is
+         narrow, and it should be the description — not the navigation. The label
+         was also not always true, since a Module opens with no Conversation open at
+         all (docs/adr/0016) and closing it lands on an empty transcript. Square and
+         32px so it is a control and not a stray glyph. */
+      .overlay-view-back {
+        flex: none;
+        width: 32px;
+        padding: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 15px;
+        line-height: 1;
+      }
+      #memory-view,
+      #module-view {
+        display: flex;
+        flex-direction: column;
+        flex: 1;
+        min-height: 0;
+      }
+      #memory-view[hidden],
+      #module-view[hidden] {
+        display: none;
+      }
+      /* Shrink order, which is the whole point of these four declarations. The
+         description has `flex-basis: 0`, so it contributes nothing to the bar's
+         hypothetical width: it takes only the space left over and ellipses inside
+         it, and it can never be the reason the title gets clipped. A deficit exists
+         only when the button and the title alone do not fit, and then the title
+         shrinks — `min-width: 0` is what allows that, since a flex item will not
+         otherwise shrink below its own text. So the title shows an ellipsis when it
+         is genuinely too long for the screen, and not before. */
+      #memory-title,
+      #module-title {
+        font-weight: 600;
+        flex: 0 1 auto;
+        min-width: 0;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      #memory-meta,
+      #module-meta {
+        opacity: 0.5;
+        flex: 1 1 0;
+        min-width: 0;
+      }
+      /* A Module's description is arbitrary-length frontmatter; a Memory file's
+         meta is a size and an age, so only this one needs clamping. */
+      #module-meta {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      #memory-body { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 14px; }
+      /* Reading, not chatting.
+
+         The wrapper is `.msg` alone. Every Markdown rule in the lifted stylesheet is
+         keyed on `.msg` as an ancestor — `.msg h1`…`h6`, `.msg pre`, `.msg code`,
+         `.msg table`, `.msg ul`/`ol`/`li`, `.msg blockquote`, `.msg a` — and *none* of
+         them on `.msg-ai`, so the bubble class contributed nothing this view wanted:
+         only a border, a 12px/18px radius, `overflow: hidden`, `width: 85%` and a
+         left margin. With the padding zeroed to avoid double-padding `#memory-body`,
+         that radius plus `overflow: hidden` clipped the file's own first line
+         (docs/adr/0021: a borrowed class carries geometry, not just a look).
+
+         `.msg` still has a bubble's shape of its own, so these six declarations undo
+         it. A Memory file is a document: it gets the pane's text, not a speech bubble.
+
+         The measure is capped because this is the one view in the Shell that is read
+         rather than scanned, and left-anchored rather than centred so the prose stays
+         under the `←` and the filename that name it. */
+      #memory-body .memory-body {
+        max-width: 72ch;
+        width: auto;
+        margin: 0;
+        padding: 0;
+        border: none;
+        border-radius: 0;
+        overflow: visible;
+        background: transparent;
+        animation: none;
+      }
+      .memory-refusal { font-size: 13px; opacity: 0.75; line-height: 1.5; }
+      #module-slot { flex: 1; min-height: 0; display: flex; }
+      .module-host { flex: 1; min-height: 0; overflow-y: auto; }
+      /* ── The Composer: two rows, at every width (docs/issues/0061) ──────────
+         The writing surface owns a line of its own and every control sits on a
+         second one, so the width the owner writes in stops depending on how many
+         buttons happen to be showing: `Steer` and `Stop` arriving mid-Turn used to
+         squeeze `Message Minerva…` into a wrap the 2.4em height then clipped in
+         half. One layout rather than a phone variant, so what is checked on a
+         desktop is what ships to the phone. */
+      .minerva-composer-row { display: flex; width: 100%; }
+      /* `wrap` is a backstop and not the layout: at 320px the worst real case
+         (`📎` + `6%` + `Cancel` + `Resend`) fits, and an unforeseen Theme or a
+         280px viewport degrades to two lines instead of clipping. */
+      .minerva-composer-controls {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        width: 100%;
+        padding-top: 6px;
+      }
+      /* Facts and openers on the left, actions on the right: a mis-tap on the way
+         to `Stop` lands on `Stop` and not on a Compaction dialog. The `auto` lives
+         on the slot rather than on the first right-hand button because which of
+         `Stop`, `Cancel` and `Send` is on screen changes from state to state, and
+         the slot is always there — empty when there is no honest reading. */
+      .minerva-composer-slot { display: flex; margin-right: auto; }
+      /* 44px said once, for every control in the row: Apple's 44pt and WCAG 2.5.5,
+         and on a desktop a chunky primary is a look rather than a bug. Said once
+         rather than per breakpoint is docs/issues/0024's lesson. Minerva's own
+         font, because a native button is drawn in the OS's — ~13px system sans on
+         Android, on its own baseline, beside a 16px Fira Code textarea, which is
+         most of what "the text is too large and does not line up" was. */
+      .minerva-composer-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 44px;
+        min-width: 44px;
+        padding: 0 14px;
+        border: 1px solid var(--border, color-mix(in srgb, var(--fg) 25%, transparent));
+        border-radius: 10px;
+        background: transparent;
+        color: var(--fg);
+        font: inherit;
+        font-size: 14px;
+        line-height: 1;
+        cursor: pointer;
+      }
+      /* `disabled` says "not now"; the label still says what the button does, and
+         the status line says why (docs/issues/0061). */
+      .minerva-composer-btn:disabled { opacity: 0.45; cursor: default; }
+      .minerva-composer-btn:not(:disabled):hover {
+        background: color-mix(in srgb, var(--fg) 8%, transparent);
+      }
+      /* One filled button on screen at a time, always in the same corner, with the
+         *word* carrying the difference between sending, steering and resending:
+         the accent in this Theme is `--red` (`style.css:2834`), so "warn on Stop"
+         and "fill the primary" would be the same colour. `Resend` is not styled
+         destructive — nothing is erased (docs/adr/0006). */
+      .minerva-composer-btn-primary {
+        background: var(--accent, var(--red));
+        border-color: transparent;
+        color: #fff;
+      }
+      .minerva-composer-btn-primary:not(:disabled):hover {
+        background: color-mix(in srgb, var(--accent, var(--red)) 85%, #000);
+      }
+      /* Attachments (docs/adr/0014): what is about to be sent, removable until it
+         is, because nothing is uploaded until Send. */
+      #attachment-list {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        padding: 0 2px 6px;
+      }
+      #attachment-list[hidden] { display: none; }
+      .attachment-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        max-width: 100%;
+        padding: 3px 6px 3px 8px;
+        border: 1px solid var(--border, rgba(127, 127, 127, 0.4));
+        border-radius: 12px;
+        font-size: 12px;
+        line-height: 1.4;
+      }
+      .attachment-chip-name {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        max-width: 40vw;
+      }
+      .attachment-chip-size { opacity: 0.6; }
+      .attachment-chip-remove {
+        background: none;
+        border: none;
+        color: inherit;
+        cursor: pointer;
+        font: inherit;
+        opacity: 0.7;
+        padding: 0 2px;
+      }
+      .attachment-note { font-size: 12px; opacity: 0.7; padding: 0 2px 4px; }
+      .attachment-note[hidden] { display: none; }
+      /* A drop anywhere on the chat pane attaches, so the target has to be
+         visible while dragging or nobody discovers it. */
+      .chat-container.drop-target { outline: 2px dashed var(--accent, currentColor); outline-offset: -6px; }
+      /* Square, because it is the one control in the row with no word in it. Its
+         icon is an inline stroke `<svg>` in `currentColor`, like every other icon
+         Minerva draws itself: the `📎` it replaced was Noto Color Emoji on Android,
+         with its own metrics and its own baseline, and it ignored the Theme. */
+      #attach { padding: 0; }
+      #attach svg { display: block; }
+      /* Shown only while a Revert is pending, when cancelling still costs nothing
+         (docs/adr/0006). */
+      #revert-warning {
+        padding: 2px 2px 6px;
+        font-size: 12px;
+        line-height: 1.4;
+        opacity: 0.7;
+      }
+      #composer-text {
+        flex: 1;
+        resize: none;
+        max-height: 40vh;
+        /* One line when empty. It was 2.4em against `line-height: 1.5`, which is
+           room for a line and a half — so a wrapped placeholder showed the top
+           half of its second line (docs/issues/0061). */
+        min-height: 1.5em;
+        background: transparent;
+        color: var(--fg);
+        border: none;
+        outline: none;
+        font: inherit;
+        /* A floor, not a preference: Chrome on Android and Safari on iOS both zoom
+           the page when a focused field computes under 16px, and the only way under
+           it is killing pinch-zoom — which is refused, because on a phone that
+           gesture is what rescues a wide code block or a Module. Odysseus reached
+           the same number from the other end (`style.css:40586`). Said explicitly
+           rather than left to `font: inherit` so a change to the page's font size
+           cannot quietly cross the floor. */
+        font-size: 16px;
+        padding: 6px 2px;
+      }
+      .hamburger-btn { display: none; }
+      /* The lifted .scroll-nav-btn is only ever invisible, never gone, and a
+         focusable button nobody can see is worse than no fade (docs/issues/0009). */
+      .scroll-nav-btn[hidden] { display: none; }
+      /* `hidden` means hidden (docs/issues/0050). The lifted sheet gives
+         `.chat-history` and `.chat-input-bar` a `display` from a *class* rule, which
+         outranks the UA's `[hidden] { display: none }` — so `paintChatPane`'s
+         `ui.history.hidden = true` set a property that moved no pixels, and a Module
+         shared the pane with the transcript it had taken over. `!important` because
+         some of those lifted rules are themselves `!important`; global because the
+         lifted sheet patches this element by element about twenty times over
+         (`.chat-context-pill[hidden]`, `.ge-save-menu[hidden]`, …) and the next
+         element to grow a `display:` fails the same way, silently. Nothing in
+         `npm test` can see a cascade, so this rule is asserted as text.
+         It outvotes exactly one lifted rule that deliberately shows a hidden element
+         (`style.css:16420`, the docked email reader) — UI Minerva does not render. */
+      [hidden] { display: none !important; }
+      /* Clearance below the composer (docs/issues/0024). `--composer-clearance`
+         is the gap Minerva wants; the safe-area inset is the strip iOS keeps for
+         the home indicator. They add rather than replace each other, and
+         `--composer-lift` is that sum said once so the bar and the docks cannot
+         drift apart. Lifted `style.css:4937` grows the bar's own padding on a
+         phone instead of lifting it, hence the padding reset: this block comes
+         after the lifted sheet, so it wins at equal specificity. */
+      :root {
+        --composer-clearance: 16px;
+        --composer-lift: calc(var(--composer-clearance) + env(safe-area-inset-bottom, 0px));
+      }
+      .chat-input-bar {
+        margin-bottom: var(--composer-lift);
+        padding-bottom: 10px;
+      }
+      /* Both docks read `--composer-clearance` (`style.css:932`, `:5803`) and
+         never added the inset, so setting it would leave them under the home
+         indicator. Same baseline as the composer instead. */
+      #minimized-dock,
+      #modal-dock {
+        bottom: var(--composer-lift);
+      }
+      #boot-error {
+        position: fixed;
+        inset: 0 0 auto 0;
+        z-index: 999;
+        padding: 10px 14px;
+        background: var(--red, #e06c75);
+        color: #fff;
+        font-size: 12px;
+        white-space: pre-wrap;
+      }
+      /* The drawer's backdrop, on a phone only. Hidden by default and lit by the
+         drawer itself, below.
+
+         `#minerva-sidebar-backdrop` and not Odysseus's `#sidebar-backdrop`: that id
+         exists in the lifted sheet (`style.css:4693`) and the same sheet then says
+         `#sidebar-backdrop { display: none !important }` at top level, outside every
+         media query — Odysseus retired its own scrim. Borrowing it would mean
+         answering an `!important` that says "never show me", and correcting a
+         `z-index: 390` chosen against a sidebar at 400 where Minerva's is at 55
+         (docs/adr/0021). */
+      #minerva-sidebar-backdrop { display: none; }
+      @media (max-width: 768px) {
+        .hamburger-btn {
+          display: inline-flex;
+          position: fixed;
+          top: 8px;
+          left: 8px;
+          z-index: 60;
+          padding: 6px 10px;
+        }
+        .sidebar { position: fixed; inset: 0 auto 0 0; z-index: 55; width: 82vw; max-width: 320px; }
+        .sidebar.hidden { transform: translateX(-100%); }
+        /* The drawer covers 82vw and the sliver beside it is the live chat pane, so
+           without something in the way a tap meant to dismiss the drawer also lands
+           in the transcript or the composer. This intercepts it, and the dim says
+           what the interception means: while the drawer is open on a phone, the chat
+           is not the thing you are using.
+
+           It has no state of its own. `.sidebar.hidden` is the drawer's entire state
+           and a sibling selector reads it directly, so the backdrop cannot drift from
+           the drawer and none of `closeOnMobile()`'s five callers need to know it
+           exists (docs/adr/0022's argument, in CSS). `sidebar.js` owns one listener
+           and no state. `z-index` is under the drawer's 55 and over everything the
+           chat pane paints. */
+        #minerva-sidebar-backdrop {
+          display: block;
+          position: fixed;
+          inset: 0;
+          z-index: 50;
+          background: rgba(0, 0, 0, 0.4);
+          opacity: 0;
+          pointer-events: none;
+          transition: opacity 0.25s ease;
+        }
+        .sidebar:not(.hidden) ~ #minerva-sidebar-backdrop {
+          opacity: 1;
+          pointer-events: auto;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <button class="hamburger-btn" id="sidebar-toggle" type="button" aria-label="Toggle sidebar">☰</button>
+
+    <!--
+      Last-resort net. A module that fails to parse or 404s never runs, so the
+      page would sit there with a button wired to nothing and no visible reason.
+      This is plain script so it works even when the module graph is broken, and
+      uses capture so it also catches script load failures.
+    -->
+    <div id="boot-error" hidden></div>
+    <script>
+      (function () {
+        var box = document.getElementById("boot-error");
+        function show(text) {
+          box.hidden = false;
+          box.textContent = text;
+        }
+        addEventListener(
+          "error",
+          function (event) {
+            if (event.target && event.target.src) show("Failed to load " + event.target.src);
+            else show("Script error: " + (event.message || event.error));
+          },
+          true,
+        );
+        addEventListener("unhandledrejection", function (event) {
+          show("Unhandled rejection: " + (event.reason && event.reason.message ? event.reason.message : event.reason));
+        });
+      })();
+    </script>
+
+    <nav class="sidebar hidden" id="sidebar" aria-label="Spaces">
+      <!--
+        The brand and the Space share the sticky header: the Space is the subject
+        of every list below it, and a subject that scrolls away with its own
+        contents is not much of one. The switcher is Odysseus's
+        `.model-picker-menu`, anchored to the button rather than to the viewport.
+      -->
+      <div class="sidebar-header">
+        <div class="sidebar-brand"><span class="sidebar-brand-title">Minerva</span></div>
+        <div id="space-switcher">
+          <button
+            class="model-picker-btn"
+            id="space-switch"
+            type="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+            title="Switch Space"
+          >
+            <span id="space-name">—</span>
+            <svg
+              class="minerva-switch-chevron"
+              width="10"
+              height="14"
+              viewBox="0 0 10 14"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <polyline points="1.5 5.5 5 2 8.5 5.5" />
+              <polyline points="1.5 8.5 5 12 8.5 8.5" />
+            </svg>
+          </button>
+          <div class="model-picker-menu hidden" id="spaces-menu">
+            <div id="spaces"></div>
+          </div>
+        </div>
+      </div>
+      <div class="sidebar-inner">
+        <!-- An action, not a Destination, so it is not drawn like a row in one. -->
+        <div class="list-item minerva-new-conversation" id="new-conversation" role="button" tabindex="0">
+          <svg
+            class="sidebar-action-icon"
+            width="15"
+            height="15"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <line x1="12" y1="5" x2="12" y2="19" />
+            <line x1="5" y1="12" x2="19" y2="12" />
+          </svg>
+          <span class="grow">New conversation</span>
+        </div>
+        <!--
+          The three kinds of Destination a Space has (CONTEXT.md). Each header is
+          Odysseus's `.section-header-flex`, which is what its `.section-title`
+          rules are written against — a bare `<span class="section-title">` picked
+          up none of them, which is why the titles used to weigh more than the
+          rows beneath them.
+
+          Memory ships collapsed: it is the longest list in every Space and the
+          least often wanted. `sidebar.js` puts a dot on its header when a Turn
+          writes it.
+        -->
+        <div class="section" id="conversations-section">
+          <div class="section-header-flex">
+            <span class="section-title"><span class="section-title-label">Conversations</span></span>
+            <button class="section-collapse-btn" type="button" aria-label="Collapse Conversations">
+              <svg class="section-collapse-chevron" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9" /></svg>
+            </button>
+          </div>
+          <div id="conversations"></div>
+        </div>
+        <div class="section" id="modules-section">
+          <div class="section-header-flex">
+            <span class="section-title"><span class="section-title-label">Modules</span></span>
+            <button class="section-collapse-btn" type="button" aria-label="Collapse Modules">
+              <svg class="section-collapse-chevron" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9" /></svg>
+            </button>
+          </div>
+          <div id="modules"></div>
+        </div>
+        <div class="section collapsed" id="memory-section">
+          <div class="section-header-flex">
+            <span class="section-title"><span class="section-title-label">Memory</span></span>
+            <button class="section-collapse-btn" type="button" aria-label="Expand Memory">
+              <svg class="section-collapse-chevron" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9" /></svg>
+            </button>
+          </div>
+          <div id="memory"></div>
+        </div>
+      </div>
+      <!--
+        Appearance is the Shell's and not a Space's, so it sits below the floor,
+        outside the scroller, and opens over whatever the owner is doing rather
+        than being somewhere to go (CONTEXT.md). Filled by theme.js.
+
+        The label and nothing else. This bar is Odysseus's, where the right-hand
+        slot holds a dark/light toggle — so a `◐` in it read as a second control
+        with the same effect as the row, which is what it was: a decoration whose
+        click bubbled to the one handler on the bar.
+      -->
+      <div class="sidebar-user-bar" id="appearance-bar" role="button" tabindex="0" title="Theme and Background">
+        <div class="user-bar-left"><span class="user-bar-name">Appearance</span></div>
+      </div>
+    </nav>
+    <!--
+      The drawer's backdrop, and only ever the drawer's: it is a sibling of the
+      sidebar and immediately after it, because the stylesheet reads the drawer's
+      open state off `.sidebar:not(.hidden) ~ &` rather than keeping a copy of it.
+      Tapping it closes the drawer, and closes only the drawer — that is what having
+      an element here buys, instead of a document listener whose tap would also land
+      in the transcript underneath. Invisible and inert above 768px.
+    -->
+    <div id="minerva-sidebar-backdrop"></div>
+
+    <main class="chat-container" id="chat-container" aria-label="Chat" aria-busy="false">
+      <div class="chat-meta">
+        <span id="meta-space">—</span>
+        <span id="meta-status"></span>
+      </div>
+      <div class="chat-history" id="chat-history" role="log" aria-live="polite"></div>
+      <!--
+        One Memory file, in place of the transcript: the Conversation underneath
+        is untouched while this is up, so the socket stays open, the turn keeps
+        streaming, and closing it shows whatever arrived meanwhile. Read-only —
+        there is no control here that edits or removes a file (docs/adr/0005,
+        docs/issues/0019).
+      -->
+      <div id="memory-view" hidden>
+        <div class="overlay-view-bar">
+          <button
+            type="button"
+            id="memory-close"
+            class="overlay-view-back"
+            aria-label="Back"
+            title="Back"
+          >←</button>
+          <span id="memory-title"></span>
+          <span id="memory-meta"></span>
+        </div>
+        <div id="memory-body"></div>
+      </div>
+      <!--
+        One Module, in place of the transcript. A Module is a destination: it opens
+        with no Conversation open at all, and if one is open it carries on behind.
+        `module.js` is mounted into a shadow root inside the slot, at Minerva's
+        origin, with a frozen `api` — the whole seam is `static/js/modules.js`
+        (docs/adr/0016).
+      -->
+      <div id="module-view" hidden>
+        <div class="overlay-view-bar">
+          <button
+            type="button"
+            id="module-close"
+            class="overlay-view-back"
+            aria-label="Back"
+            title="Back"
+          >←</button>
+          <span id="module-title"></span>
+          <span id="module-meta"></span>
+        </div>
+        <div id="module-slot"></div>
+      </div>
+      <!-- Shown only while the transcript is scrolled away from its tail. -->
+      <button
+        class="scroll-nav-btn"
+        id="scroll-bottom-btn"
+        type="button"
+        title="Scroll to bottom"
+        aria-label="Scroll to bottom"
+        hidden
+      >▼</button>
+      <div class="chat-input-bar">
+        <div class="chat-input-top">
+          <div id="revert-warning" role="status" hidden></div>
+          <div id="attachment-note" class="attachment-note" hidden></div>
+          <div id="attachment-list" role="list" aria-label="Attachments" hidden></div>
+          <div class="minerva-composer-row">
+            <textarea
+              id="composer-text"
+              rows="1"
+              autocomplete="off"
+              placeholder="Message Minerva…"
+              aria-label="Message"
+            ></textarea>
+          </div>
+          <!-- Every control on its own row, so no control takes width from the
+               writing surface (docs/issues/0061). Left to right: attach, the
+               Context reading, then the actions, primary last and rightmost. -->
+          <div class="minerva-composer-controls">
+            <input
+              type="file"
+              id="attach-input"
+              multiple
+              hidden
+              aria-hidden="true"
+            />
+            <button
+              type="button"
+              id="attach"
+              class="minerva-composer-btn"
+              title="Attach a file"
+              aria-label="Attach a file"
+            ><svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" />
+              </svg></button>
+            <!-- Filled by `paintContext`, and empty when there is no honest
+                 reading: no element at all rather than a dash (docs/issues/0050). -->
+            <div id="minerva-context-slot" class="minerva-composer-slot"></div>
+            <button type="button" id="stop" class="minerva-composer-btn" hidden>Stop</button>
+            <button type="button" id="cancel-revert" class="minerva-composer-btn" hidden>Cancel</button>
+            <button type="button" id="send" class="minerva-composer-btn minerva-composer-btn-primary">Send</button>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <script type="module" src="/js/app.js"></script>
+  </body>
+</html>

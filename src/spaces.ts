@@ -5,7 +5,7 @@
  * it: a directory directly under the Spaces root, named with one word.
  */
 
-import { statSync } from "node:fs";
+import { existsSync, readdirSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 export interface Space {
@@ -30,4 +30,31 @@ export function spaceIn(spacesRoot: string, name: string): Space {
   }
   if (!isDir) throw new Error(`There is no Space "${name}" under ${spacesRoot}.`);
   return { name, dir };
+}
+
+/** A Space as v1's sidebar lists it. */
+export interface SpaceRow {
+  name: string;
+  hasBrief: boolean;
+}
+
+/**
+ * Every Space under the root, by name.
+ *
+ * A dot-directory, a file, or a name that is not one word is not a Space — the
+ * same rule as `spaceIn`, so anything listed can be opened.
+ */
+export function listSpaces(spacesRoot: string): SpaceRow[] {
+  if (!existsSync(spacesRoot)) return [];
+  return readdirSync(spacesRoot)
+    .filter((name) => SPACE_NAME.test(name))
+    .filter((name) => statSync(join(spacesRoot, name)).isDirectory())
+    .sort()
+    .map((name) => ({ name, hasBrief: existsSync(join(spacesRoot, name, "AGENTS.md")) }));
+}
+
+/** Why the list is empty, in a sentence the sidebar shows. */
+export function explainEmpty(spacesRoot: string): string {
+  if (!existsSync(spacesRoot)) return `spaces root ${spacesRoot} does not exist (MINERVA_SPACES_ROOT).`;
+  return `spaces root ${spacesRoot} has no Space: a Space is a directory directly inside it, named with one word.`;
 }

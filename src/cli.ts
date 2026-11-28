@@ -14,23 +14,15 @@
  */
 
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
-import { createModels, type Provider } from "@earendil-works/pi-ai";
-import { amazonBedrockProvider } from "@earendil-works/pi-ai/providers/amazon-bedrock";
-import { openrouterProvider } from "@earendil-works/pi-ai/providers/openrouter";
 import { randomUUID } from "node:crypto";
-import { homedir } from "node:os";
 import { parseArgs } from "node:util";
 
+import { configFromEnv } from "./config.ts";
 import { nodeEnvironmentFor } from "./environment.ts";
 import { Minerva } from "./minerva.ts";
 import { localSpaceFiles } from "./space-files.ts";
 import { spaceIn } from "./spaces.ts";
 import { sqliteStoreFor } from "./store.ts";
-
-const providers: Record<string, () => Provider> = {
-  "amazon-bedrock": amazonBedrockProvider,
-  openrouter: openrouterProvider,
-};
 
 const { positionals, values } = parseArgs({
   allowPositionals: true,
@@ -42,22 +34,20 @@ if (!spaceName || !message) {
   process.exit(2);
 }
 
-const providerName = process.env.MINERVA_PROVIDER ?? "amazon-bedrock";
-const provider = providers[providerName];
-if (!provider) {
-  console.error(`[minerva2] unknown MINERVA_PROVIDER "${providerName}": one of ${Object.keys(providers).join(", ")}`);
+let config;
+try {
+  config = configFromEnv();
+} catch (error) {
+  console.error(`[minerva2] ${error instanceof Error ? error.message : error}`);
   process.exit(2);
 }
-const models = createModels();
-models.setProvider(provider());
-
-const space = spaceIn(process.env.MINERVA_SPACES_ROOT ?? `${homedir()}/spaces`, spaceName);
+const space = spaceIn(config.spacesRoot, spaceName);
 const requestId = values["request-id"] ?? randomUUID();
 console.error(`[minerva2] ${space.name}, request ${requestId}`);
 
 const minerva = new Minerva({
-  models,
-  model: { provider: providerName, modelId: process.env.MINERVA_MODEL ?? "eu.anthropic.claude-opus-5-5" },
+  models: config.models,
+  model: config.model,
   storeFor: sqliteStoreFor,
   environmentFor: nodeEnvironmentFor,
   filesFor: localSpaceFiles,

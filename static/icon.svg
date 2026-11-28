@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" rx="96" fill="#282c34"/>
+  <!-- An owl, for Minerva. -->
+  <g fill="none" stroke="#9cdef2" stroke-width="20" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M256 132c-62 0-112 46-112 108v52c0 62 50 108 112 108s112-46 112-108v-52c0-62-50-108-112-108z"/>
+    <circle cx="212" cy="240" r="30"/>
+    <circle cx="300" cy="240" r="30"/>
+    <path d="M256 268v28"/>
+    <path d="M240 306h32"/>
+    <path d="M152 156l36 36M360 156l-36 36"/>
+  </g>
+  <circle cx="212" cy="240" r="10" fill="#9cdef2"/>
+  <circle cx="300" cy="240" r="10" fill="#9cdef2"/>
+</svg>

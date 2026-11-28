@@ -8,18 +8,22 @@
     "node": ">=22.19.0"
   },
   "scripts": {
+    "start": "node --experimental-strip-types --no-warnings src/main.ts",
     "send": "node --experimental-strip-types --no-warnings src/cli.ts",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test-timeout=60000 --test \"test/*.test.ts\""
+    "test": "node --experimental-strip-types --test-timeout=60000 --test \"test/*.test.ts\" \"test/*.test.js\""
   },
   "dependencies": {
     "@earendil-works/chord": "~1.6.1",
     "@earendil-works/pi-ai": "~1.6.1",
     "@earendil-works/pi-durable": "~1.6.1",
-    "@earendil-works/pi-schema": "~1.6.1"
+    "@earendil-works/pi-schema": "~1.6.1",
+    "ws": "^8.23.1"
   },
   "devDependencies": {
     "@types/node": "^22.20.7",
+    "@types/ws": "^8.18.2",
+    "jsdom": "^30.1.3",
     "typescript": "^5.9.3"
   }
 }
