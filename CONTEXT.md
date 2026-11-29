@@ -23,11 +23,18 @@ Where a Conversation's tools act — read and write files, run a program. The fe
 the Execution Environment rather than of each tool.
 _Avoid_: sandbox, box, runner, machine, host
 
-**Job**:
+**Job** (parked, `docs/issues/README.md`):
 Work Minerva does at a time nobody asked in the moment: a reminder, a digest, a Module that
 refreshes itself. It runs in a Conversation of its own or in the one that asked for it, and it
 survives a restart.
 _Avoid_: cron, schedule, task, background turn, automation
+
+**Branch**:
+One of a Conversation's alternate continuations from a point in it. A Branch is made by editing
+one of the owner's messages or by regenerating an answer. Every Branch is kept, and the owner
+moves between them at the message where they part. Stored as a fork: the Conversation the owner
+sees is a family of forks, listed once.
+_Avoid_: thread, version, fork (in the Shell; fork is how it is stored)
 
 **Switch**:
 Moving the owner's real Spaces from v1 to v2, or back. A Deploy step, not a migration of Memory:
@@ -37,10 +44,14 @@ _Avoid_: migration, cutover, upgrade
 ## Changed
 
 **Revert**:
-Unchanged in meaning. In v2 a Conversation is a straight list of entries, so Reverting starts a
-fork at the point reverted to and that fork *becomes* the Conversation. The owner still sees one
-Conversation; the fork is how it is stored, not something they see.
+Changed. v1's Revert discarded everything after the point reverted to. In v2, going back to a
+message and changing it makes a **Branch**, and what came after stays reachable on the Branch
+it was on. Nothing the owner said is thrown away, so there is no separate Revert action.
 
 **Errand**:
 Unchanged in meaning. In v2 it runs as a Conversation the Module owns, never listed in the sidebar,
 rather than a separate kind of session.
+
+**Shell**:
+Unchanged in meaning. In v2 it is a React app built on assistant-ui (`web/`, `docs/adr/0004`).
+v1's Shell stays served at `/` until the new one replaces it.

@@ -2,7 +2,7 @@
 
 **Type**: HITL — the owner decides go or no-go after trying it.
 
-**Status**: built; waiting for the owner's verdict
+**Status**: done — go (`docs/adr/0004`). The owner checked a long imported Conversation, a tool-heavy Turn, a restart mid-answer, the phone, and their own Modules.
 
 ## Why
 

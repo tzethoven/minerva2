@@ -14,18 +14,24 @@ person in the loop for a judgement no test can make, or a command only the owner
 | [0004](./0004-a-question-survives-a-restart.md) | A Question survives a restart | AFK | 0002 | done |
 | [0005](./0005-import-v1s-conversations.md) | Import v1's Conversations | AFK | 0002 | done |
 | [0006](./0006-run-v2-beside-v1.md) | Run v2 beside v1 on a copy of the Spaces | HITL | 0002, 0003 | done |
-| [0007](./0007-ui-spike-assistant-ui.md) | UI spike: assistant-ui, driven by Pi Durable's view | HITL | 0002, 0004 | built; owner's verdict open |
+| [0007](./0007-ui-spike-assistant-ui.md) | UI spike: assistant-ui, driven by Pi Durable's view | HITL | 0002, 0004 | done: go (`docs/adr/0004`) |
+| [0008](./0008-the-new-shell-survives-a-restart-and-a-failed-send.md) | The new Shell survives a restart and a failed send | AFK | 0007 | open |
+| [0009](./0009-branches-without-surprises.md) | Branches without surprises | AFK | 0007 | open |
+| [0010](./0010-titles-rename-and-delete.md) | Titles, rename and delete | HITL | 0007 | open |
+| [0011](./0011-search-across-conversations.md) | Search across Conversations | AFK | 0007 | open |
+| [0012](./0012-memory-in-the-new-shell.md) | Memory in the new Shell | AFK | 0007 | open |
+| [0013](./0013-compaction-and-the-context-figure.md) | Compaction and the Context figure | AFK | 0007 | open |
+| [0014](./0014-themes.md) | Themes and Appearance | AFK | 0007 | open |
+| [0015](./0015-skills-errands-and-module-fetch.md) | Skills, Errands and a Module's fetch | AFK | 0012 | open |
+| [0016](./0016-retire-v1s-shell-in-v2.md) | Retire v1's Shell in v2 | AFK | 0008, 0009, 0010, 0012 | open |
 
 ## Not sliced yet
 
-In rough order, once the six above are in. Each becomes an issue when it is next.
+In rough order. Each becomes an issue when it is next.
 
-- **Errands as owned Conversations**, with the in-flight lock in the Store rather than in memory.
-- **Modules**, `MODULE.md` as a system prompt section rebuilt every request rather than a session
-  rebuilt on settle (v1 `docs/adr/0018`).
-- **Revert as a fork**, and Compaction running in the background.
+- **MCP servers** in a Conversation, configured per Space.
 - **Model tiers** (`docs/adr/0003`), including an Ollama provider on macbook-new.
-- **The Switch**: stop v1, import, point v2 at the real Spaces root.
+- **The Switch**: stop v1, import, point v2 at the real Spaces root. After 0016.
 - **A cloud Deploy**, a VM on the tailnet first.
 
 ## Parked
