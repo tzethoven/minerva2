@@ -165,7 +165,11 @@ body.resizing iframe { pointer-events: none; }
 .row-wrap .row { width: 100%; padding-right: 34px; }
 .row-more { -webkit-tap-highlight-color: transparent; position: absolute; top: 50%; right: 4px; transform: translateY(-50%); width: 28px; height: 28px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; color: var(--muted); opacity: 0; }
 .row-wrap:hover .row-more, .row-wrap:focus-within .row-more, .row-wrap.menu-open .row-more { opacity: 1; }
-.row-more:hover, .row-wrap.menu-open .row-more { background: var(--line); color: var(--text); }
+/* One hover, the row's: it stays lit while the pointer is on the ⋯ or its menu is open, and
+   the ⋯ itself only darkens. */
+.row-wrap:hover .row, .row-wrap.menu-open .row { background: var(--line); }
+.row-wrap .row.on { background: var(--accent-soft); }
+.row-more:hover, .row-wrap.menu-open .row-more { color: var(--text); }
 @media (hover: none) { .row-more { opacity: 1; } }
 .row-menu { position: absolute; right: 4px; top: calc(100% - 4px); z-index: 20; min-width: 140px; padding: 4px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 20px color-mix(in srgb, black 18%, transparent); display: flex; flex-direction: column; }
 .row-menu button { text-align: left; padding: 7px 10px; border-radius: 6px; font-size: 14px; }
