@@ -32,6 +32,8 @@ check(true, "the phone shows the new Title");
 
 await laptop.click(".top button:has-text('Archive')");
 await laptop.waitForFunction(() => !new URLSearchParams(location.search).get("c"));
+// The list is read again after the archive lands; wait for it rather than racing it.
+await laptop.waitForFunction((n) => ![...document.querySelectorAll(".rows .row-title")].some((e) => e.textContent === n), name, { timeout: 5000 }).catch(() => {});
 check(await laptop.locator(`.rows .row-title:has-text('${name}')`).count() === 0, "archiving takes it out of the sidebar");
 await phone.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
 await phone.click(".mobile-only:has-text('☰')");
