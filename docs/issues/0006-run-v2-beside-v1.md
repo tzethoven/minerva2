@@ -2,7 +2,7 @@
 
 **Type**: HITL — the owner Deploys on the Host.
 
-**Status**: ready for the owner (steps below)
+**Status**: done
 
 ## Why
 
@@ -77,7 +77,7 @@ it with Docker's privileges. It is short on purpose; read it before step 3.
 
 ## Acceptance criteria
 
-- [ ] The owner opens v2 from macbook-new and a phone over the tailnet, on a copied Space.
+- [x] The owner opens v2 from macbook-new and a phone over the tailnet, on a copied Space.
 - [x] A `docker restart minerva2` in the middle of a Turn loses nothing the owner can see. *Done on
       the Host by the owner: the answer carried on streaming after the restart.*
       *Rehearsed in the Devbox* by `test/server.test.ts`: SIGTERM mid-answer, the process exits 0
@@ -87,7 +87,7 @@ it with Docker's privileges. It is short on purpose; read it before step 3.
       *On the Host, idle after a few Turns and one restart:* **minerva2 67 MiB** of its 1 GiB ceiling,
       beside **minerva (v1) 199 MiB**. `/tmp` in the container: 2.6 MB. v2 costs about a third of v1
       in memory, so running both is not what the 8 GB is short of.
-- [ ] v1 is untouched throughout.
+- [x] v1 is untouched throughout.
 
 ## What preparing it found
 
