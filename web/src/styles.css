@@ -1,7 +1,7 @@
 :root {
   --head: 48px;
   --bg: #fbfaf7; --panel: #f3f1ec; --line: #e2ded5; --text: #22201c; --muted: #77716a;
-  --accent: #6b4fbb; --accent-soft: #ece6fb; --user: #efece5; --danger: #b3261e;
+  --accent: #6b4fbb; --accent-soft: #ece6fb; --user: #efece5;
   --radius: 10px; font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
   color: var(--text); background: var(--bg);
 }
@@ -17,6 +17,7 @@ a { color: var(--accent); }
 /* v1's theme names, which a Module's base sheet reads through the shadow root
    (static/js/modules.js): part of the Module contract, so the new Shell keeps them. */
 :root { --fg: var(--text); --bg-alt: var(--panel); --border: var(--line); --red: #c0392b; --blue: #2f6fb3;
+  --danger: color-mix(in srgb, #d93025 80%, var(--text)); --warn: color-mix(in srgb, #c77700 80%, var(--text));
   --mono-font: ui-monospace, SFMono-Regular, Menlo, monospace; --column-max: 800px; color-scheme: light dark; }
 
 /* A v1 Theme (src/theme.js, docs/issues/0014) sets v1's five colours inline on :root, as v1
@@ -31,6 +32,9 @@ a { color: var(--accent); }
   color-scheme: dark;
 }
 :root.themed.light { color-scheme: light; }
+/* Not v1's `--red`, which is an accent in most v1 Themes (green in Terminal). */
+:root.themed { --danger: color-mix(in srgb, #f0605a 88%, var(--fg)); --warn: color-mix(in srgb, #f0a030 88%, var(--fg)); }
+:root.themed.light { --danger: color-mix(in srgb, #c62828 80%, var(--fg)); --warn: color-mix(in srgb, #b26a00 80%, var(--fg)); }
 :root.themed .act.primary { color: var(--bg); }
 
 /* v1's Backgrounds: a canvas behind everything, or a pattern on the body. The Shell's panes
@@ -75,8 +79,10 @@ body.bg-pattern-synapse {
 .top { display: flex; align-items: center; gap: 8px; height: var(--head); flex: none; padding: 0 16px; border-bottom: 1px solid var(--line); }
 .title { font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; flex: 1; }
 .connection { padding: 6px 16px; font-size: 13px; color: var(--muted); background: var(--panel); border-bottom: 1px solid var(--line); }
-.connection.offline { color: #8a5a00; background: #fff4d6; }
-.error { background: #fde7e5; color: var(--danger); padding: 8px 16px; cursor: pointer; }
+/* Warnings and errors in the Theme's colours: a red and an amber leaned toward the text colour,
+   on a tint of the background, so they read in every Theme, light or dark. */
+.connection.offline { color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, var(--bg)); border-bottom-color: color-mix(in srgb, var(--warn) 35%, var(--bg)); }
+.error { background: color-mix(in srgb, var(--danger) 12%, var(--bg)); color: var(--danger); border-bottom: 1px solid color-mix(in srgb, var(--danger) 35%, var(--bg)); padding: 8px 16px; cursor: pointer; }
 
 .thread { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 .viewport { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 14px; align-items: center; }
@@ -109,7 +115,8 @@ body.bg-pattern-synapse {
 .tool summary, .thinking summary { cursor: pointer; color: var(--muted); }
 .tool-name { font-family: ui-monospace, monospace; color: var(--text); }
 .tool pre { white-space: pre-wrap; word-break: break-word; max-height: 300px; overflow: auto; font-size: 12px; }
-.tool.error { border-color: var(--danger); }
+.tool.failed { border-color: color-mix(in srgb, var(--danger) 55%, var(--line)); }
+.tool.failed .tool-name { color: var(--danger); }
 .thinking div { white-space: pre-wrap; color: var(--muted); }
 .spinner { display: inline-block; width: 10px; height: 10px; border: 2px solid var(--muted); border-top-color: transparent; border-radius: 50%; animation: spin 1s linear infinite; margin-left: 6px; }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -227,7 +234,7 @@ body.resizing iframe { pointer-events: none; }
 
 .chip { font: inherit; font-size: 12px; color: var(--muted); background: transparent; border: 1px solid var(--line); border-radius: 999px; padding: 2px 8px; white-space: nowrap; cursor: pointer; }
 .chip.near { color: var(--text); border-color: var(--accent); }
-.chip.warn { color: #b54708; border-color: #f0b37e; }
+.chip.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 50%, var(--bg)); }
 .chip.busy { cursor: default; }
 details.compaction { text-align: left; }
 details.compaction { border-top: 1px solid var(--line); padding-top: 8px; }

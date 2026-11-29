@@ -68,7 +68,7 @@ function ToolCard({ toolName, args, result, isError, status }: ToolCallMessagePa
   const running = status?.type === "running" || !result;
   const summary = typeof args === "object" && args ? Object.values(args as Record<string, unknown>).find((v) => typeof v === "string") : undefined;
   return (
-    <details className={`tool ${isError ? "error" : ""}`}>
+    <details className={`tool ${isError ? "failed" : ""}`}>
       <summary>
         <span className="tool-name">{toolName}</span> <span className="tool-arg">{String(summary ?? "").slice(0, 80)}</span>
         {running && <span className="spinner" />}

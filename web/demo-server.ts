@@ -133,6 +133,8 @@ const answer = (context: Ctx) => {
       fauxToolCall("write", { path: `modules/${build[1]}/module.js`, content: `export function mount(el) { el.innerHTML = "<p class='built'>Hello from ${build[1]}</p>"; }\n` }),
       { stopReason: "toolUse" },
     );
+  // A tool that fails, to see an error in each Theme.
+  if (said.includes("broken")) return fauxAssistantMessage(fauxToolCall("read", { path: "no-such-file.md" }), { stopReason: "toolUse" });
   if (said.includes("read")) return fauxAssistantMessage(fauxToolCall("read", { path: "plans/week.md" }), { stopReason: "toolUse" });
   if (said.includes("table"))
     return fauxAssistantMessage([

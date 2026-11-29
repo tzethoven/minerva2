@@ -77,7 +77,7 @@ export function ModulePane({ space, name, onClose, tools }: { space: string; nam
         <button className="act" ref={close} onClick={onClose}>×</button>
       </div>
       <div className="module-meta" ref={meta} />
-      {failed && <div className="error">{failed}</div>}
+      {failed && <div className="error" role="alert">{failed}</div>}
       <div className="module-slot" ref={slot} />
     </div>
   );
