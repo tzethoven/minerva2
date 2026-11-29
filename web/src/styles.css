@@ -55,7 +55,7 @@ body.bg-pattern-synapse {
    40% of the height, and scroll inside it when they need more. */
 .side-list { flex: 1 1 0; min-height: 120px; overflow-y: auto; margin: 0 -10px; padding: 0 10px; }
 .side-bottom { flex: 0 0 auto; max-height: 40%; overflow-y: auto; margin: 0 -10px; padding: 0 10px; border-top: 1px solid var(--line); }
-.side > .space-pick, .side > .new, .side > .search, .side-foot { flex: none; }
+.side > .space-pick, .side > .new, .side-foot { flex: none; }
 .space-pick { font: inherit; padding: 6px 30px 6px 8px; border-radius: 8px; border: 1px solid var(--line); background-color: var(--bg); color: var(--text); }
 .new { text-align: left; padding: 8px; border-radius: 8px; color: var(--accent); }
 .new:hover, .row:hover, .tree-row:hover { background: var(--line); }
@@ -191,7 +191,14 @@ body.resizing iframe { pointer-events: none; }
 .side-head.toggle { text-align: left; }
 .row.archived .row-title { color: var(--muted); }
 
-.search { font: inherit; font-size: 14px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); margin: 2px 0 6px; }
+.search { flex: none; display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 10px; margin: 2px 0 6px; border-radius: 8px; background: color-mix(in srgb, var(--text) 6%, var(--panel)); color: var(--muted); cursor: text; }
+.search:focus-within { background: var(--bg); box-shadow: 0 0 0 1px var(--accent); }
+.search input { flex: 1; min-width: 0; font: inherit; font-size: 13px; border: 0; outline: 0; background: transparent; color: var(--text); padding: 0; }
+.search input::placeholder { color: var(--muted); }
+/* The browser's own ×, off-Theme, is replaced by Lucide's (ISC). */
+.search input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
+.search-clear { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin-right: -4px; border-radius: 4px; color: var(--muted); }
+.search-clear:hover { color: var(--text); background: var(--line); }
 .hit-line { font-size: 13px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .none { padding: 8px; }
 .msg.found { animation: found 2.5s ease-out; border-radius: var(--radius); }

@@ -176,7 +176,22 @@ export function App() {
             >
               + New conversation
             </button>
-            <input className="search" type="search" placeholder="Search this Space" value={query} onChange={(e) => setQuery(e.target.value)} />
+            <label className="search">
+              {/* Lucide's search (ISC). */}
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="m21 21-4.34-4.34" />
+                <circle cx="11" cy="11" r="8" />
+              </svg>
+              <input type="search" placeholder="Search" aria-label="Search this Space" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setQuery("")} />
+              {query && (
+                <button type="button" className="search-clear" aria-label="Clear the search" onClick={() => setQuery("")}>
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M18 6 6 18" />
+                    <path d="m6 6 12 12" />
+                  </svg>
+                </button>
+              )}
+            </label>
             {/* The one part of the sidebar that grows without end scrolls on its own; Memory, Modules
                 and the foot stay at the bottom. */}
             <div className="side-list">
