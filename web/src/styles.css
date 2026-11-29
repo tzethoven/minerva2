@@ -120,11 +120,15 @@ body.bg-pattern-synapse {
 .q-answer { color: var(--muted); }
 
 .composer { padding: 8px 16px 16px; display: flex; justify-content: center; padding-bottom: max(16px, env(safe-area-inset-bottom)); }
-.dropzone { width: 100%; max-width: 760px; border: 1px solid var(--line); border-radius: 14px; padding: 6px; background: var(--bg); }
+.dropzone { width: 100%; max-width: 760px; border: 1px solid var(--line); border-radius: 14px; padding: 6px 10px 6px 6px; background: var(--bg); }
 .dropzone[data-dragging] { border-color: var(--accent); background: var(--accent-soft); }
 .composer-row { display: flex; align-items: flex-end; gap: 6px; }
 .input { flex: 1; font: inherit; border: 0; outline: 0; resize: none; background: transparent; color: var(--text); padding: 6px; max-height: 40vh; }
 .attach { font-size: 18px; }
+/* Buttons beside the input sit centred on its first line (6px padding + 22.5px line = 34.5px),
+   and stay at the bottom as it grows. */
+.composer-row .act { height: 28px; margin-bottom: 3px; display: inline-flex; align-items: center; justify-content: center; padding: 0 10px; }
+.composer-row .attach { padding: 0 8px; }
 .chips { display: flex; flex-wrap: wrap; gap: 4px; }
 .chips:empty { display: none; }
 .chip { display: inline-flex; gap: 4px; align-items: center; background: var(--accent-soft); border-radius: 6px; padding: 2px 8px; font-size: 13px; cursor: pointer; }
