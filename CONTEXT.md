@@ -29,6 +29,12 @@ refreshes itself. It runs in a Conversation of its own or in the one that asked 
 survives a restart.
 _Avoid_: cron, schedule, task, background turn, automation
 
+**Archive**:
+To take a Conversation out of the sidebar and search without losing it. v2 has no delete: Pi
+Durable cannot remove a Conversation, so its data stays in the Store, and an archived Conversation
+can be opened and unarchived.
+_Avoid_: delete, trash, remove, hide
+
 **Branch**:
 One of a Conversation's alternate continuations from a point in it. A Branch is made by editing
 one of the owner's messages or by regenerating an answer. Every Branch is kept, and the owner
