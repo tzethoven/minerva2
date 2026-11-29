@@ -156,31 +156,51 @@ export function chainOf(entries: Entry[], live?: Live): Node[] {
   return nodes;
 }
 
+/** What makes two of the owner's messages the same message: their text, pictures and Attachments. */
+const sameMessage = (a: Node["message"], b: Node["message"]) =>
+  a.role === "user" && b.role === "user" && JSON.stringify([a.content, a.attachments]) === JSON.stringify([b.content, b.attachments]);
+
 /**
- * A family as one tree: every member's chain, merged by id. `head` is the
- * active member's last message. Parents come before children, as assistant-ui
- * requires, because each chain is oldest first and an inherited prefix is the
- * same nodes.
+ * A family as one tree: every member's chain, merged by id. `head` is the active member's
+ * last message. Parents come before children, as assistant-ui requires, because each chain
+ * is oldest first and an inherited prefix is the same nodes.
+ *
+ * **A message sent again is the same message.** Regenerate forks before the owner's message
+ * and sends it again, as a new entry with a new id. Drawn as it is stored, that would be a
+ * second copy of the message with the Branch on it. So a member's message that matches a
+ * sibling already drawn takes that sibling's id, and its answer becomes the sibling's second
+ * answer. `real` maps a drawn id back to the active member's own entry, which is what an edit
+ * or a regenerate has to name.
  */
 export function treeOf(members: Member[], active: number, live: Live | undefined) {
   const seen = new Map<string, Node>();
   const ordered: Node[] = [];
   const lastOf = new Map<number, string | null>();
+  const real = new Map<string, string>();
   const sorted = [...members].sort((a, b) => (a.id === active ? 1 : b.id === active ? -1 : a.id - b.id));
   for (const member of sorted) {
+    const alias = new Map<string, string>();
+    const drawn = (id: string | null) => (id === null ? null : (alias.get(id) ?? id));
     const chain = chainOf(member.entries, member.id === active ? live : undefined);
-    for (const node of chain) {
+    for (const original of chain) {
+      const node = { message: original.message, parentId: drawn(original.parentId) };
       const existing = seen.get(node.message.id);
       if (existing) {
         if (member.id === active) existing.message = node.message;
         continue;
       }
+      const twin = ordered.find((o) => o.parentId === node.parentId && o.message.id !== node.message.id && sameMessage(o.message, node.message));
+      if (twin) {
+        alias.set(node.message.id, twin.message.id);
+        if (member.id === active) real.set(twin.message.id, node.message.id);
+        continue;
+      }
       seen.set(node.message.id, node);
       ordered.push(node);
     }
-    lastOf.set(member.id, chain.at(-1)?.message.id ?? null);
+    lastOf.set(member.id, drawn(chain.at(-1)?.message.id ?? null));
   }
-  return { nodes: ordered, head: lastOf.get(active) ?? null, lastOf };
+  return { nodes: ordered, head: lastOf.get(active) ?? null, lastOf, real: (id: string) => real.get(id) ?? id };
 }
 
 /** The member a visible branch belongs to: the one that ends with its last message. */

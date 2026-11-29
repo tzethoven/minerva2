@@ -12,7 +12,7 @@ import { ModulePane, useModules } from "./Modules.tsx";
 import { api, SocketContext, useMinervaRuntime } from "./runtime.tsx";
 import { Thread } from "./Thread.tsx";
 
-type Row = { id: number; open: number; title?: string; firstMessage: string; modified?: string; branches: number };
+type Row = { id: number; open: number; title?: string; firstMessage: string; modified?: string; branches: number; members: number[] };
 type Pane = "list" | "thread" | "files";
 
 function useUrlState() {
@@ -114,7 +114,7 @@ export function App() {
               {rows.map((row) => (
                 <button
                   key={row.id}
-                  className={`row ${row.id === conversation || row.open === conversation ? "on" : ""}`}
+                  className={`row ${row.members.includes(conversation ?? -1) ? "on" : ""}`}
                   onClick={() => {
                     set({ c: String(row.open) });
                     setPane("thread");
@@ -146,7 +146,7 @@ export function App() {
             <header className="top">
               <button className="act mobile-only" onClick={() => setPane("list")}>☰</button>
               <span className="title">{(() => {
-                const row = rows.find((r) => r.open === conversation || r.id === conversation);
+                const row = rows.find((r) => r.members.includes(conversation ?? -1));
                 return row ? (row.title ?? row.firstMessage) : "New conversation";
               })()}</span>
               {(file || module) && (

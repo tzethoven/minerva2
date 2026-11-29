@@ -8,6 +8,16 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
+import { createModels } from "@earendil-works/pi-ai";
+
+import { fencedEnvironmentFor } from "../src/fence.ts";
+import { importSpace } from "../src/importer.ts";
+import { Minerva } from "../src/minerva.ts";
+import { localSpaceFiles } from "../src/space-files.ts";
+import { spaceIn } from "../src/spaces.ts";
+import { sqliteStoreFor } from "../src/store.ts";
+import { spacesRoot } from "./support/run.ts";
 import { server, type Frame } from "./support/server.ts";
 
 const settled = (f: Frame) => f.type === "view" && !f.live.run && f.entries.some((e: any) => e.kind === "pi.assistant");
@@ -108,4 +118,55 @@ test("an input is acknowledged, and sending it again after a reconnect makes no 
   assert.equal(users.length, 1);
   assert.equal(body.members[0].entries.filter((e: any) => e.kind === "pi.assistant").length, 1);
   again.close();
+});
+
+test("the first message of an imported Conversation can be edited: the Branch is a new Conversation in its family", async () => {
+  // A v1 session imported before the server opens the Store: its first entry is the message.
+  const root = spacesRoot("sport");
+  mkdirSync(join(root, "sport", ".sessions"));
+  const t = (n: number) => new Date(Date.parse("2026-11-02T08:00:00Z") + n * 1000).toISOString();
+  writeFileSync(
+    join(root, "sport", ".sessions", "week.jsonl"),
+    [
+      { type: "session", version: 3, id: "v1-week", timestamp: t(0), cwd: "/spaces/sport" },
+      { type: "message", id: "u1", parentId: null, timestamp: t(1), message: { role: "user", content: "Plan my week.", timestamp: 1 } },
+      { type: "message", id: "a1", parentId: "u1", timestamp: t(2), message: { role: "assistant", content: [{ type: "text", text: "Legs Monday." }], stopReason: "stop", timestamp: 2 } },
+      { type: "session_info", id: "i1", parentId: "a1", timestamp: t(3), name: "The week" },
+    ].map((l) => JSON.stringify(l)).join("\n") + "\n",
+  );
+  const importer = new Minerva({ models: createModels(), model: { provider: "faux", modelId: "faux" }, storeFor: sqliteStoreFor, environmentFor: fencedEnvironmentFor(root), filesFor: localSpaceFiles });
+  const space = spaceIn(root, "sport");
+  const [outcome] = await importSpace(await importer.harness(space, context), space, { provider: "faux", modelId: "faux" }, context);
+  await importer.close(context);
+  const imported = (outcome as { conversation: number }).conversation;
+
+  const s = await server([{ text: "Legs on Thursday." }], undefined, root);
+  const phone = s.socket2(imported);
+  const view = await phone.until((f) => f.type === "view", "the view");
+  const first = view.entries.find((e: any) => e.kind === "pi.user");
+  assert.equal(view.entries[0].id, first.id, "nothing before the first message to fork through");
+  phone.send({ type: "edit", before: first.id, text: "Plan my week, legs on Thursday." });
+  const { conversation: branch } = await phone.until((f) => f.type === "forked", "the Branch");
+
+  const family = await s.get(`/api/v2/spaces/sport/conversations/${imported}/family`);
+  assert.deepEqual(family.body.members.map((m: any) => m.id).sort(), [imported, branch].sort());
+  await s.socket2(branch).until(settled, "the Branch's answer");
+  const after = await s.get(`/api/v2/spaces/sport/conversations`);
+  assert.equal(after.body.conversations.length, 1, "still one row");
+  assert.equal(after.body.conversations[0].title, "The week", "under the imported Title");
+  assert.equal(after.body.conversations[0].open, branch);
+  phone.close();
+});
+
+test("an edit while Minerva is answering is refused with a sentence", async () => {
+  const s = await server([{ text: "A long answer that takes a while to write out in full." }], 5);
+  const phone = s.socket2();
+  await phone.until((f) => f.type === "ready", "ready");
+  phone.send({ type: "input", text: "Go", requestId: "go" });
+  const running = await phone.until((f) => f.type === "view" && f.live.run && f.entries.some((e: any) => e.kind === "pi.user"), "the run");
+  const first = running.entries.find((e: any) => e.kind === "pi.user");
+  phone.send({ type: "edit", before: first.id, text: "Stop" });
+  const refused = await phone.until((f) => f.type === "error", "the refusal");
+  assert.match(refused.message, /Stop the answer first/);
+  phone.close();
 });

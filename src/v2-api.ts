@@ -132,16 +132,32 @@ export class V2Api {
     return records;
   }
 
-  /** The family's root: follow `parent` up. */
-  #rootOf(records: ConversationRecord[], id: number): number {
-    const byId = new Map(records.map((r) => [r.id as number, r]));
-    let current = byId.get(id);
-    const seen = new Set<number>();
-    while (current?.parent && !seen.has(current.id)) {
-      seen.add(current.id);
-      current = byId.get(current.parent.conversationId);
+  /**
+   * How each Conversation joins its family: its fork parent, or the `branchOf` it names
+   * (src/docs.ts). Read once per listing.
+   */
+  async #links(harness: Harness, records: ConversationRecord[], context: Context): Promise<Map<number, number>> {
+    const links = new Map<number, number>();
+    for (const record of records) {
+      if (record.owner) continue;
+      if (record.parent) links.set(record.id, record.parent.conversationId);
+      else {
+        const info = await harness.snapshot(ConversationInfo, record.id, context);
+        if (info?.branchOf !== undefined) links.set(record.id, info.branchOf);
+      }
     }
-    return current ? current.id : id;
+    return links;
+  }
+
+  /** The family's root: follow the links up. */
+  #rootOf(links: Map<number, number>, id: number): number {
+    const seen = new Set<number>();
+    let current = id;
+    while (links.has(current) && !seen.has(current)) {
+      seen.add(current);
+      current = links.get(current)!;
+    }
+    return current;
   }
 
   /**
@@ -152,24 +168,26 @@ export class V2Api {
   async list(space: Space, context: Context) {
     const harness = await this.#minerva.harness(space, context);
     const records = await this.#records(harness, context);
+    const links = await this.#links(harness, records, context);
     const rows = await this.#minerva.list(space, context);
-    const byRoot = new Map<number, { row: (typeof rows)[number]; latest: number; members: number }>();
+    const byRoot = new Map<number, { row: (typeof rows)[number]; latest: number; members: number; ids: number[] }>();
     for (const row of rows) {
       const id = Number(row.path);
-      const root = this.#rootOf(records, id);
+      const root = this.#rootOf(links, id);
       const stamp = row.modified ? Date.parse(row.modified) : 0;
       const current = byRoot.get(root);
-      if (!current) byRoot.set(root, { row, latest: id, members: 1 });
+      if (!current) byRoot.set(root, { row, latest: id, members: 1, ids: [id] });
       else {
         current.members += 1;
+        current.ids.push(id);
         const currentStamp = current.row.modified ? Date.parse(current.row.modified) : 0;
         if (stamp > currentStamp) byRoot.set(root, { ...current, row: { ...row, name: current.row.name ?? row.name }, latest: id });
       }
     }
     const out = [];
-    for (const [root, { row, latest, members }] of byRoot) {
+    for (const [root, { row, latest, members, ids }] of byRoot) {
       const info = await harness.snapshot(ConversationInfo, root as ConversationId, context);
-      out.push({ id: root, open: latest, title: info?.title ?? row.name, firstMessage: row.firstMessage.split("\n\n[Attached, saved in the Space]")[0], modified: row.modified, branches: members });
+      out.push({ id: root, open: latest, title: info?.title ?? row.name, firstMessage: row.firstMessage.split("\n\n[Attached, saved in the Space]")[0], modified: row.modified, branches: members, members: ids });
     }
     return out.sort((a, b) => (Date.parse(b.modified ?? "0") || 0) - (Date.parse(a.modified ?? "0") || 0));
   }
@@ -179,8 +197,9 @@ export class V2Api {
     const harness = await this.#minerva.harness(space, context);
     const records = await this.#records(harness, context);
     if (!records.some((r) => r.id === id && !r.owner)) return undefined;
-    const root = this.#rootOf(records, id);
-    const inFamily = (r: ConversationRecord) => !r.owner && this.#rootOf(records, r.id) === root;
+    const links = await this.#links(harness, records, context);
+    const root = this.#rootOf(links, id);
+    const inFamily = (r: ConversationRecord) => !r.owner && this.#rootOf(links, r.id) === root;
     const members: FamilyMember[] = [];
     for (const record of records.filter(inFamily)) {
       const conversation = await harness.conversation(record.id, context);
@@ -427,13 +446,30 @@ export class V2Api {
     const index = entries.findIndex((e) => e.id === before);
     if (index < 0 || entries[index]!.kind !== "pi.user") throw new Error(`Entry ${before} is not one of the owner's messages here`);
     const original = entries[index]!.model?.[0] as { content?: unknown } | undefined;
-    const at = index > 0 ? entries[index - 1]!.id : undefined;
-    if (at === undefined) throw new Error("Editing the first message of a Conversation is not in the spike: start a new one.");
-    const fork = await conversation.fork(at, { ownership: { kind: "ownerless" } }, context);
     const content =
       message.type === "reload"
         ? (original?.content as string | never[]) ?? ""
         : this.contentFor(space, message.text ?? "", message.attachments ?? []);
+    // A Branch made mid-answer would leave the answer running on the other Branch, unseen. The
+    // Shell hides Edit and Regenerate while running; this is for a device that didn't know yet.
+    const watch = await conversation.watch(context, { min: 1, max: 1 });
+    const running = Boolean((watch.value.docs["pi.live"] as { run?: unknown } | undefined)?.run);
+    await watch.stop();
+    if (running) throw new Error("Minerva is still answering here. Stop the answer first, then edit.");
+
+    const at = index > 0 ? entries[index - 1]!.id : undefined;
+    let fork: Conversation;
+    if (at !== undefined) fork = await conversation.fork(at, { ownership: { kind: "ownerless" } }, context);
+    else {
+      // Nothing before the first message to fork through: a new Conversation in the family.
+      const harness = await this.#minerva.harness(space, context);
+      const links = await this.#links(harness, await this.#records(harness, context), context);
+      const root = this.#rootOf(links, conversation.id);
+      fork = await this.#minerva.create(space, context);
+      await harness.commit(async (tx) => {
+        (await tx.doc(ConversationInfo, fork.id)).branchOf = root;
+      }, context);
+    }
     await fork.submit({ type: "input", content: content as string, requestId }, context);
     return fork.id;
   }

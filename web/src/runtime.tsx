@@ -245,14 +245,14 @@ export function useMinervaRuntime(space: string, conversation: number | undefine
     onEdit: saying("Editing", async (message: AppendMessage) => {
       socket.send({
         type: "edit",
-        before: Number(message.sourceId),
+        before: Number(tree.real(String(message.sourceId))),
         text: textOf(message),
         attachments: (message.attachments ?? []).map((a) => a.id),
         requestId: requestId(),
       });
     }),
     onReload: saying("Regenerating", async (parentId: string | null) => {
-      if (parentId) socket.send({ type: "reload", before: Number(parentId), requestId: requestId() });
+      if (parentId) socket.send({ type: "reload", before: Number(tree.real(parentId)), requestId: requestId() });
     }),
     onCancel: saying("Stopping", async () => socket.send({ type: "abort" })),
     // Branch switching needs `setMessages` to exist; what was switched to arrives in
