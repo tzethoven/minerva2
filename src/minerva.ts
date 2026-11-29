@@ -14,6 +14,7 @@ import type { Context } from "@earendil-works/chord/context";
 import type { Models } from "@earendil-works/pi-ai";
 import {
   AssistantEntry,
+  type CompactionPolicy,
   type Conversation,
   type ConversationId,
   type ConversationRecord,
@@ -21,6 +22,7 @@ import {
   type EntryRecord,
   type Extension,
   createRegistry,
+  DEFAULT_COMPACTION_POLICY,
   Harness,
   type HarnessSettings,
   type ModelRef,
@@ -267,6 +269,16 @@ export class Minerva {
   }
 
   /** A Title for a Conversation opening with `firstMessage`, or `undefined`. */
+  /** The Model's context window, for the Context figure (src/compaction.ts). */
+  contextWindow(): number | undefined {
+    return this.#options.models.getModel(this.#options.model.provider, this.#options.model.modelId)?.contextWindow;
+  }
+
+  /** The automatic Compaction thresholds in effect: Pi Durable's defaults under any of ours. */
+  compactionPolicy(): CompactionPolicy {
+    return { ...DEFAULT_COMPACTION_POLICY, ...this.#options.settings?.compaction };
+  }
+
   async title(space: Space, firstMessage: string): Promise<string | undefined> {
     if (!this.#options.titles) return undefined;
     return titleFor(this.#options.models, this.#options.model, space.name, firstMessage);

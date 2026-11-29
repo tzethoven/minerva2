@@ -27,6 +27,7 @@ import { ConversationInfo } from "./docs.ts";
 import { type Fence, fenceFor } from "./fence.ts";
 import type { Minerva } from "./minerva.ts";
 import { toQuestionAnswer } from "./questions.ts";
+import { COMPACTION_INSTRUCTIONS, contextFigure } from "./compaction.ts";
 import { ownerTitle } from "./titles.ts";
 import type { Space } from "./spaces.ts";
 import { STORE_DIR } from "./store.ts";
@@ -544,10 +545,23 @@ export class V2Api {
     stop = () => watch.stop();
     if (closed) return void (await watch.stop());
     const viewOf = (v: typeof watch.value) => ({ type: "view", conversation: conversation.id, entries: v.entries, live: v.docs["pi.live"] ?? {} });
+    // The Context figure (src/compaction.ts), sent after the view whenever an entry is committed:
+    // it changes only with an answer or a Compaction, and reading the context costs a little.
+    let measuredAt: number | undefined;
+    const measure = async (v: typeof watch.value) => {
+      const newest = v.entries.at(-1)?.id as number | undefined;
+      if (newest === measuredAt) return;
+      measuredAt = newest;
+      const figure = contextFigure(await conversation.context(context), this.#minerva.contextWindow(), this.#minerva.compactionPolicy());
+      send({ type: "context", conversation: conversation.id, figure: figure ?? null });
+    };
     send({ type: "ready", conversation: conversation.id });
     send(viewOf(watch.value));
+    void measure(watch.value).catch((error) => console.warn("[minerva2] context figure failed", error));
     watch.start(async (call) => {
-      if (call.kind === "value") send(viewOf(call.value));
+      if (call.kind !== "value") return;
+      send(viewOf(call.value));
+      await measure(call.value).catch((error) => console.warn("[minerva2] context figure failed", error));
     });
 
     const fail = (error: unknown, requestId?: string) => send({ type: "error", message: messageOf(error), requestId });
@@ -575,6 +589,24 @@ export class V2Api {
           break;
         case "abort":
           void conversation.abort(context).catch(fail);
+          break;
+        case "compact":
+          // The owner's Compaction (docs/issues/0013). It runs while the Conversation keeps
+          // working; every device sees it in `pi.live.compactions`, and its summary arrives as a
+          // `pi.compaction` entry. One that finds nothing to compact says so.
+          void (async () => {
+            const harness = await this.#minerva.harness(space, context);
+            const task = await conversation.compact(COMPACTION_INSTRUCTIONS, context);
+            accepted(requestId);
+            const { outcome } = (await harness.waitForTask(task, context)).state as {
+              outcome: { status: string; result?: { entryId?: unknown; submissionId?: unknown }; error?: { message?: string } };
+            };
+            if (outcome.status === "completed" && outcome.result?.entryId === undefined && outcome.result?.submissionId === undefined) {
+              send({ type: "notice", requestId, message: "There is not enough of this Conversation to compact yet." });
+            } else if (outcome.status !== "completed" && outcome.status !== "aborted") {
+              fail(new Error(`Compacting this Conversation failed${outcome.error?.message ? `: ${outcome.error.message}` : "."}`), requestId);
+            }
+          })().catch((error) => fail(error, requestId));
           break;
         case "answer": {
           const answer = toQuestionAnswer(message.answer);

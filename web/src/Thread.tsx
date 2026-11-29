@@ -12,6 +12,7 @@ import {
 } from "@assistant-ui/react";
 import { MarkdownTextPrimitive } from "@assistant-ui/react-markdown";
 import { useState } from "react";
+import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 import { askedNow } from "./convert.ts";
@@ -174,10 +175,24 @@ function AssistantMessage() {
   );
 }
 
+/** A Compaction's divider; its summary, what the Model now sees instead, opens below it. */
 function SystemMessage() {
+  const summary = useAuiState((s) => (s.message.metadata?.custom as { summary?: string } | undefined)?.summary);
   return (
     <MessagePrimitive.Root className="msg system">
-      <MessagePrimitive.Parts />
+      {summary ? (
+        <details className="compaction">
+          <summary>
+            <span>Earlier messages were summarised for the Model.</span>
+            <span className="show">Show the summary</span>
+          </summary>
+          <div className="md compaction-summary">
+            <ReactMarkdown remarkPlugins={[remarkGfm]}>{summary}</ReactMarkdown>
+          </div>
+        </details>
+      ) : (
+        <MessagePrimitive.Parts />
+      )}
     </MessagePrimitive.Root>
   );
 }

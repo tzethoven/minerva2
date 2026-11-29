@@ -73,6 +73,12 @@ const answer = (context: Ctx) => {
     const said = first.split("## The message that opened it")[1]?.trim() ?? "";
     return fauxAssistantMessage(fauxToolCall("title", { title: `About ${said.split(/\s+/).slice(0, 3).join(" ")}` }), { stopReason: "toolUse" });
   }
+  // A Compaction's summary request (Pi Durable's prompt opens with the transcript).
+  const firstText = Array.isArray(first) ? (first as { type: string; text?: string }[]).find((b) => b.type === "text")?.text : first;
+  if (typeof firstText === "string" && firstText.startsWith("<conversation>\n")) {
+    const asked = (firstText.match(/\[User\]: ([^\n]{0,60})/g) ?? []).map((l) => l.slice(8));
+    return fauxAssistantMessage(fauxText(`## Goal\n\nA demo summary of ${asked.length} messages.\n\n## What was asked\n\n${asked.map((a) => `- ${a}`).join("\n")}`));
+  }
   const last = context.messages.at(-1);
   if (last?.role === "toolResult") return fauxAssistantMessage(fauxText(`Done — that's what I found. ${"Anything else? ".repeat(8)}`));
   const said = lastUser(context).toLowerCase();
@@ -97,7 +103,9 @@ const answer = (context: Ctx) => {
   return fauxAssistantMessage(fauxText(`You said: **${lastUser(context).slice(0, 200)}**\n\nThis is a scripted demo Model. Try *question*, *read*, *table*, or paste a picture.`));
 };
 
-const faux = fauxProvider({ tokensPerSecond: Number(process.env.TPS) || 25 });
+// A small window, so pasting a few long messages shows the Context figure climb and Minerva
+// compact by itself (docs/issues/0013).
+const faux = fauxProvider({ tokensPerSecond: Number(process.env.TPS) || 25, models: [{ id: "faux-1", contextWindow: 24000 }] });
 faux.setResponses(Array.from({ length: 5000 }, () => (c: unknown) => answer(c as Ctx)));
 const models = createModels();
 models.setProvider(faux.provider);
@@ -110,6 +118,8 @@ const minerva = new Minerva({
   environmentFor: fencedEnvironmentFor(root),
   filesFor: localSpaceFiles,
   titles: true,
+  // Thresholds sized to the demo's window: compacts in the background from 14k tokens.
+  settings: { compaction: { reserveTokens: 4000, keepRecentTokens: 3000, backgroundTokens: 6000 } },
 });
 const { server, stop } = createMinervaServer({ minerva, spacesRoot: root, nextAtRoot: true });
 const port = Number(process.env.PORT) || 7375;

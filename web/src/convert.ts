@@ -36,7 +36,17 @@ export type Live = {
   generation?: { attempt: number; message?: Message };
   tools?: { callId: string; name: string; status: string; output?: string; taskId?: number }[];
   runFailure?: { reason: string; detail?: string };
+  /** Compactions running now (docs/issues/0013), and the newest that failed since one worked. */
+  compactions?: { trigger: "manual" | "threshold" | "overflow"; blocking: boolean; retry?: { at: number; error: string } }[];
+  compactionFailure?: { trigger: string; error: string };
 };
+/** The text blocks of a message's content, joined. */
+function textOf(content: unknown): string {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  return content.flatMap((b: { type?: string; text?: string }) => (b.type === "text" && b.text ? [b.text] : [])).join("\n");
+}
+
 export type Member = { id: number; parent?: { conversationId: number; at: number }; entries: Entry[]; running: boolean };
 
 export type Node = { message: ThreadMessageLike & { id: string }; parentId: string | null };
@@ -135,8 +145,16 @@ export function chainOf(entries: Entry[], live?: Live): Node[] {
       }
     } else if (entry.kind === "pi.compaction") {
       turn = undefined;
+      // The divider, with the summary the Model now sees in place of what is above it.
+      const raw = textOf(message?.content);
+      const summary = raw.replace(/^[\s\S]*?<summary>\n?/, "").replace(/\n?<\/summary>\s*$/, "").trim();
       nodes.push({
-        message: { id: String(entry.id), role: "system", content: [{ type: "text", text: "Earlier messages were summarised for the Model." }] },
+        message: {
+          id: String(entry.id),
+          role: "system",
+          content: [{ type: "text", text: "Earlier messages were summarised for the Model." }],
+          metadata: { custom: { summary } },
+        },
         parentId: parent(),
       });
     }

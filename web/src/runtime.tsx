@@ -16,6 +16,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 
 import { type Entry, type Live, type Member, memberEndingWith, treeOf } from "./convert.ts";
 
+export type ContextFigure = { tokens: number; window: number; percent: number; background: number; blocking: number };
+
 export type Socket = { send: (message: Record<string, unknown>) => void };
 export const SocketContext = createContext<{ socket: Socket; live: Live | undefined; space: string }>({
   socket: { send: () => {} },
@@ -78,7 +80,7 @@ function attachmentAdapter(space: string, onError: (message: string) => void): A
  * and `http://devbox:7375` over the tailnet is not one, so every send threw
  * before reaching the socket (localhost is secure, which is why the e2e passed).
  */
-const requestId = () =>
+export const requestId = () =>
   `${Date.now().toString(36)}-${Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("")}`;
 
 const textOf = (message: AppendMessage) =>
@@ -94,6 +96,9 @@ export function useMinervaRuntime(space: string, conversation: number | undefine
   const [active, setActive] = useState<number | undefined>(conversation);
   const [live, setLive] = useState<Live | undefined>();
   const [error, setError] = useState<string | undefined>();
+  // The Context figure (src/compaction.ts), and a passing word such as "nothing to compact".
+  const [figure, setFigure] = useState<ContextFigure | null>(null);
+  const [notice, setNotice] = useState<string | undefined>();
   const [connection, setConnection] = useState<Connection>("connecting");
   const socketRef = useRef<WebSocket | null>(null);
   /** Waiting for a socket: anything sent while there is none. Sent once, on the next open. */
@@ -121,6 +126,7 @@ export function useMinervaRuntime(space: string, conversation: number | undefine
     // A branch switch stays in the family: keep what is drawn while the socket moves.
     setMembers((current) => (active && current.some((m) => m.id === active) ? current : []));
     setLive(undefined);
+    setFigure(null);
     if (!space) return;
     let disposed = false;
     let attempt = 0;
@@ -156,6 +162,10 @@ export function useMinervaRuntime(space: string, conversation: number | undefine
             if (!known) return [...current, { id: frame.conversation, entries: frame.entries, running: Boolean(frame.live.run) }];
             return current.map((m) => (m.id === frame.conversation ? { ...m, entries: merge(m.entries, frame.entries) } : m));
           });
+        } else if (frame.type === "context") {
+          setFigure(frame.figure ?? null);
+        } else if (frame.type === "notice") {
+          setNotice(frame.message);
         } else if (frame.type === "accepted") {
           unconfirmed.current.delete(frame.requestId);
         } else if (frame.type === "forked") {
@@ -268,5 +278,5 @@ export function useMinervaRuntime(space: string, conversation: number | undefine
   // How many entries the open family has committed: moves on every message and tool result a
   // Turn writes, which is when a file in the Space may have changed.
   const committed = members.reduce((n, m) => n + m.entries.length, 0);
-  return { runtime, socket, live, error, connection, clearError: () => setError(undefined), active, committed };
+  return { runtime, socket, live, error, connection, clearError: () => setError(undefined), active, committed, figure, notice, clearNotice: () => setNotice(undefined) };
 }

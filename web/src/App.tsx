@@ -9,7 +9,8 @@ import { useCallback, useEffect, useState } from "react";
 
 import { FileView, MemoryList } from "./Files.tsx";
 import { ModulePane, useModules } from "./Modules.tsx";
-import { api, SocketContext, useMinervaRuntime } from "./runtime.tsx";
+import { api, type ContextFigure, requestId, SocketContext, useMinervaRuntime } from "./runtime.tsx";
+import type { Live } from "./convert.ts";
 import { Thread } from "./Thread.tsx";
 
 type Row = { id: number; open: number; title?: string; firstMessage: string; modified?: string; branches: number; members: number[] };
@@ -100,7 +101,7 @@ export function App() {
   }, [space]);
   useEffect(loadRows, [loadRows, refresh]);
 
-  const { runtime, socket, live, error, connection, clearError, committed } = useMinervaRuntime(space, conversation, (id) => {
+  const { runtime, socket, live, error, connection, clearError, committed, figure, notice, clearNotice } = useMinervaRuntime(space, conversation, (id) => {
     set({ c: String(id) }, conversation === undefined);
     setRefresh((n) => n + 1);
   });
@@ -264,6 +265,7 @@ export function App() {
                     {current ? (current.title ?? current.firstMessage) : "New conversation"}
                     {archivedRows.includes(current!) && <span className="badge">Archived</span>}
                   </span>
+                  <ContextChip figure={figure} live={live} onCompact={() => socket.send({ type: "compact", requestId: requestId() })} />
                   {current && (
                     <>
                       <button className="act" title="Rename" onClick={() => setRenaming(current.title ?? current.firstMessage)}>Rename</button>
@@ -300,6 +302,11 @@ export function App() {
                 {shownError} ×
               </div>
             )}
+            {notice && (
+              <div className="connection" role="status" onClick={clearNotice}>
+                {notice} ×
+              </div>
+            )}
             <Thread onOpenFile={openFile} />
           </main>
           {(file || module) && (
@@ -315,5 +322,40 @@ export function App() {
         </div>
       </AssistantRuntimeProvider>
     </SocketContext.Provider>
+  );
+}
+
+const thousands = (n: number) => (n >= 10000 ? `${Math.round(n / 1000)}k` : n.toLocaleString());
+
+/**
+ * How full the Context is, and the owner's Compact (docs/issues/0013). Shown only with a figure:
+ * before the first answer, and after a Compaction until the next one, there is nothing honest
+ * to show. While a Compaction runs it says so instead, whoever started it.
+ */
+function ContextChip({ figure, live, onCompact }: { figure: ContextFigure | null; live: Live | undefined; onCompact: () => void }) {
+  const compacting = (live?.compactions?.length ?? 0) > 0;
+  if (compacting) return <span className="chip busy" role="status">Compacting…</span>;
+  const failed = live?.compactionFailure;
+  if (!figure) return failed ? <span className="chip warn" title={failed.error}>Compaction failed</span> : null;
+  const near = figure.tokens >= figure.background;
+  const title =
+    `${figure.tokens.toLocaleString()} of ${figure.window.toLocaleString()} tokens in the last request. ` +
+    `Minerva compacts by itself from about ${thousands(figure.background)}.` +
+    (failed ? ` The last Compaction failed: ${failed.error}` : "") +
+    " Click to compact now.";
+  return (
+    <button
+      className={`chip ${near ? "near" : ""} ${failed ? "warn" : ""}`}
+      title={title}
+      onClick={() => {
+        const ok = confirm(
+          "Compact this Conversation?\n\nMinerva will replace the earlier part of this Conversation with a summary of it, so it can carry on within the Model's limit.\n\n" +
+            "Nothing is deleted: you keep every message on screen, and files in this Space are untouched. Minerva will no longer see the detail of what was summarised.",
+        );
+        if (ok) onCompact();
+      }}
+    >
+      Context {figure.percent}%
+    </button>
   );
 }

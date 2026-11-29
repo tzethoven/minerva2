@@ -20,7 +20,7 @@ person in the loop for a judgement no test can make, or a command only the owner
 | [0010](./0010-titles-rename-and-archive.md) | Titles, rename and archive | AFK | 0007 | done |
 | [0011](./0011-search-across-conversations.md) | Search across Conversations | AFK | 0007 | done |
 | [0012](./0012-memory-in-the-new-shell.md) | Memory in the new Shell | AFK | 0007 | done |
-| [0013](./0013-compaction-and-the-context-figure.md) | Compaction and the Context figure | AFK | 0007 | open |
+| [0013](./0013-compaction-and-the-context-figure.md) | Compaction and the Context figure | AFK | 0007 | done |
 | [0014](./0014-themes.md) | Themes and Appearance | AFK | 0007 | open |
 | [0015](./0015-skills-errands-and-module-fetch.md) | Skills, Errands and a Module's fetch | AFK | 0012 | open |
 | [0016](./0016-retire-v1s-shell-in-v2.md) | Retire v1's Shell in v2 | AFK | 0008, 0009, 0010, 0012 | open |
