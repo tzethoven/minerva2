@@ -83,7 +83,10 @@ it with Docker's privileges. It is short on purpose; read it before step 3.
       *Rehearsed in the Devbox* by `test/server.test.ts`: SIGTERM mid-answer, the process exits 0
       without waiting for the open socket, a new process on the same Spaces root picks the Turn up,
       and the Conversation has one message from the owner and one settled answer.
-- [ ] Container memory is noted here, because the Host has 8 GB and is already running v1.
+- [x] Container memory is noted here, because the Host has 8 GB and is already running v1.
+      *On the Host, idle after a few Turns and one restart:* **minerva2 67 MiB** of its 1 GiB ceiling,
+      beside **minerva (v1) 199 MiB**. `/tmp` in the container: 2.6 MB. v2 costs about a third of v1
+      in memory, so running both is not what the 8 GB is short of.
 - [ ] v1 is untouched throughout.
 
 ## What preparing it found
