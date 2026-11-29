@@ -50,7 +50,7 @@ body.bg-pattern-synapse {
 
 .shell { display: grid; grid-template-columns: 270px 1fr auto; height: 100dvh; }
 .side { background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; overflow-y: auto; padding: 10px; gap: 4px; }
-.space-pick { font: inherit; padding: 6px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+.space-pick { font: inherit; padding: 6px 30px 6px 8px; border-radius: 8px; border: 1px solid var(--line); background-color: var(--bg); color: var(--text); }
 .new { text-align: left; padding: 8px; border-radius: 8px; color: var(--accent); }
 .new:hover, .row:hover, .tree-row:hover { background: var(--line); }
 .rows { display: flex; flex-direction: column; }
@@ -193,4 +193,15 @@ details.compaction[open] .show { display: none; }
 .swatch span { width: 14px; height: 6px; border-radius: 3px; }
 .theme-name { font-size: 12px; text-transform: capitalize; }
 .bg-pick { display: flex; align-items: center; gap: 8px; font-size: 14px; }
-.bg-pick select { font: inherit; padding: 4px 6px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+.bg-pick select { font: inherit; padding: 4px 30px 4px 8px; border-radius: 6px; border: 1px solid var(--line); background-color: var(--bg); color: var(--text); }
+
+/* Every dropdown: the browser's own chevron sits against the border, so it is drawn here,
+   in the text colour, with room on its right. */
+select {
+  appearance: none; -webkit-appearance: none;
+  padding-right: 30px;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: right 15px center, right 10px center;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+}
