@@ -5,3 +5,5 @@ test
 docs
 # Never bake a credential into an image layer; compose injects it at runtime.
 .env
+web/node_modules
+web/dist

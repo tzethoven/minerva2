@@ -28,12 +28,17 @@ import type { Minerva } from "./minerva.ts";
 import { explainEmpty, listSpaces, type Space, spaceIn } from "./spaces.ts";
 import { toQuestionAnswer } from "./questions.ts";
 import { toV1Entries } from "./v1-shapes.ts";
+import { V2Api } from "./v2-api.ts";
+import { deleteModuleState, listModuleState, MODULE_STATE_LIMIT, readModuleState, writeModuleState } from "./v1/module-state.ts";
+import { listModules, readModuleAsset } from "./v1/modules.ts";
 
 export interface ServerOptions {
   minerva: Minerva;
   spacesRoot: string;
   /** v1's `static/`, copied. */
   staticRoot?: string;
+  /** The spike's built frontend (`web/dist`), served under `/next/`. */
+  nextRoot?: string;
   log?: (line: string) => void;
 }
 
@@ -67,7 +72,7 @@ const NOT_YET: { test: (rest: string[], method: string) => boolean; what: string
   { test: (r, m) => r[0] === "conversations" && m === "DELETE", what: "Deleting a Conversation" },
   { test: (r) => r[0] === "attachments", what: "Attachments" },
   { test: (r) => r[0] === "memory" && r[1] === "file", what: "Reading a Memory file" },
-  { test: (r) => r[0] === "modules" && r.length > 1, what: "Modules" },
+  { test: (r) => r[0] === "modules" && (r[2] === "errand" || r[2] === "fetch"), what: "A Module's Errands and fetch" },
 ];
 
 function sendJson(res: ServerResponse, status: number, body: unknown): void {
@@ -81,11 +86,31 @@ const messageOf = (error: unknown) => (error instanceof Error ? error.message : 
 export function createMinervaServer(options: ServerOptions): MinervaServer {
   const { minerva, spacesRoot } = options;
   const staticRoot = resolve(options.staticRoot ?? new URL("../static", import.meta.url).pathname);
+  const nextRoot = resolve(options.nextRoot ?? new URL("../web/dist", import.meta.url).pathname);
+  const v2 = new V2Api(minerva);
   const log = options.log ?? ((line: string) => console.log(`[minerva2] ${line}`));
 
   const space = (name: string): Space => spaceIn(spacesRoot, name);
 
   async function serveStatic(res: ServerResponse, pathname: string): Promise<void> {
+    if (pathname === "/next" || pathname.startsWith("/next/")) {
+      // A single-page app: anything that is not a built file is its index.
+      const wanted = normalize(pathname.slice("/next".length) || "/").replace(/^(\.\.[/\\])+/, "");
+      let file = join(nextRoot, wanted);
+      if (!file.startsWith(nextRoot)) return void res.writeHead(403).end("Forbidden");
+      if (wanted === "/" || !extname(file)) file = join(nextRoot, "index.html");
+      try {
+        const body = await readFile(file);
+        res.writeHead(200, {
+          "content-type": MIME[extname(file)] ?? "application/octet-stream",
+          "cache-control": file.includes("/assets/") ? "public, max-age=31536000, immutable" : "no-cache",
+        });
+        res.end(body);
+      } catch {
+        res.writeHead(404).end("Not found: build web/ first (cd web && npm run build)");
+      }
+      return;
+    }
     // v1's stylesheet references its fonts as `/static/fonts/...`.
     const requested = pathname.startsWith("/static/") ? pathname.slice("/static".length) : pathname;
     const relative = normalize(requested === "/" ? "/index.html" : requested).replace(/^(\.\.[/\\])+/, "");
@@ -122,6 +147,19 @@ export function createMinervaServer(options: ServerOptions): MinervaServer {
     if (method === "GET" && segments.length === 2 && segments[1] === "spaces") {
       const spaces = listSpaces(spacesRoot);
       sendJson(res, 200, { spaces, hint: spaces.length === 0 ? explainEmpty(spacesRoot) : undefined });
+      return true;
+    }
+
+    if (segments[1] === "v2" && segments[2] === "spaces" && segments.length >= 5) {
+      let inSpace: Space;
+      try {
+        inSpace = space(segments[3]!);
+      } catch (error) {
+        sendJson(res, 404, { error: messageOf(error) });
+        return true;
+      }
+      if (await v2.route(req, res, url, inSpace, segments.slice(4), context)) return true;
+      sendJson(res, 404, { error: "Unknown endpoint" });
       return true;
     }
 
@@ -172,11 +210,52 @@ export function createMinervaServer(options: ServerOptions): MinervaServer {
     }
 
     // Read by the Shell every time a Space opens and every Turn settles. Memory
-    // and Modules are not in v2 yet, and an empty list is the honest answer: the
-    // sections show nothing rather than an error on every Turn.
-    if (method === "GET" && rest.length === 1 && (rest[0] === "memory" || rest[0] === "modules")) {
-      sendJson(res, 200, { [rest[0]]: [] });
+    // is not in v2 yet, and an empty list is the honest answer: the section shows
+    // nothing rather than an error on every Turn.
+    if (method === "GET" && rest.length === 1 && rest[0] === "memory") {
+      sendJson(res, 200, { memory: [] });
       return true;
+    }
+
+    // Modules, by v1's own code (`src/v1/`), at v1's routes: the UI spike mounts
+    // them with v1's `static/js/modules.js`, and v1's Shell on v2 gets them too.
+    if (rest[0] === "modules") {
+      const answer = (result: unknown) =>
+        sendJson(res, result && typeof result === "object" && "error" in result ? 403 : 200, result);
+      if (method === "GET" && rest.length === 1) {
+        sendJson(res, 200, { modules: listModules(target as never) });
+        return true;
+      }
+      if (rest[2] === "state" && rest.length <= 4) {
+        const document = rest[3];
+        if (method === "GET") answer(document ? readModuleState(target as never, rest[1]!, document) : listModuleState(target as never, rest[1]!));
+        else if (method === "PUT" && document) {
+          const chunks: Buffer[] = [];
+          let size = 0;
+          for await (const chunk of req) {
+            size += (chunk as Buffer).length;
+            if (size > MODULE_STATE_LIMIT) {
+              sendJson(res, 413, { error: `${document} is larger than ${MODULE_STATE_LIMIT} bytes` });
+              return true;
+            }
+            chunks.push(chunk as Buffer);
+          }
+          answer(writeModuleState(target as never, rest[1]!, document, Buffer.concat(chunks).toString("utf8")));
+        } else if (method === "DELETE" && document) answer(deleteModuleState(target as never, rest[1]!, document));
+        else sendJson(res, 405, { error: `${method} is not something a state document does` });
+        return true;
+      }
+      if (method === "GET" && rest.length === 3) {
+        const result = readModuleAsset(target as never, rest[1]!, rest[2]!);
+        if ("error" in result) {
+          sendJson(res, 404, result);
+          return true;
+        }
+        const body = Buffer.from(result.text, "utf8");
+        res.writeHead(200, { "content-type": MIME[extname(rest[2]!)] ?? "text/plain; charset=utf-8", "content-length": body.length, "cache-control": "no-store" });
+        res.end(body);
+        return true;
+      }
     }
 
     sendJson(res, 404, { error: "Unknown endpoint" });
@@ -198,7 +277,7 @@ export function createMinervaServer(options: ServerOptions): MinervaServer {
   const wss = new WebSocketServer({ noServer: true });
   server.on("upgrade", (req, socket, head) => {
     const { pathname } = new URL(req.url ?? "/", "http://localhost");
-    if (pathname !== "/ws") {
+    if (pathname !== "/ws" && pathname !== "/ws2") {
       socket.write("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");
       socket.destroy();
       return;
@@ -207,6 +286,17 @@ export function createMinervaServer(options: ServerOptions): MinervaServer {
   });
 
   wss.on("connection", (socket: WebSocket, req: IncomingMessage) => {
+    const at = new URL(req.url ?? "/ws", "http://localhost");
+    if (at.pathname === "/ws2") {
+      void Promise.resolve()
+        .then(() => v2.attach(socket, space(at.searchParams.get("space") ?? ""), Number(at.searchParams.get("conversation") ?? 0), context))
+        .catch((error: unknown) => {
+          console.error("[minerva2] connection failed", error);
+          send(socket, { type: "error", message: messageOf(error) });
+          socket.close();
+        });
+      return;
+    }
     void attach(socket, new URL(req.url ?? "/ws", "http://localhost")).catch((error: unknown) => {
       console.error("[minerva2] connection failed", error);
       send(socket, { type: "error", message: messageOf(error) });

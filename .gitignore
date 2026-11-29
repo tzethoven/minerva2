@@ -5,3 +5,4 @@ node_modules/
 test/.tmp/
 /spaces/
 .minerva2/
+web/dist/

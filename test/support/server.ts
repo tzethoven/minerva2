@@ -36,6 +36,9 @@ export async function server(steps: Step[], tps?: number, root = spacesRoot("spo
   const base = `http://127.0.0.1:${port}`;
   return {
     root,
+    base,
+    /** The spike's socket (`src/v2-api.ts`). */
+    socket2: (conversation?: number) => shellSocket(`ws://127.0.0.1:${port}/ws2?${new URLSearchParams({ space: "sport", ...(conversation ? { conversation: String(conversation) } : {}) })}`),
     /** What `docker stop` and `docker restart` send: SIGTERM, then wait for the exit. */
     /** A crash: SIGKILL, and wait for the exit. */
     kill: () =>

@@ -14,6 +14,7 @@ person in the loop for a judgement no test can make, or a command only the owner
 | [0004](./0004-a-question-survives-a-restart.md) | A Question survives a restart | AFK | 0002 | done |
 | [0005](./0005-import-v1s-conversations.md) | Import v1's Conversations | AFK | 0002 | done |
 | [0006](./0006-run-v2-beside-v1.md) | Run v2 beside v1 on a copy of the Spaces | HITL | 0002, 0003 | done |
+| [0007](./0007-ui-spike-assistant-ui.md) | UI spike: assistant-ui, driven by Pi Durable's view | HITL | 0002, 0004 | built; owner's verdict open |
 
 ## Not sliced yet
 

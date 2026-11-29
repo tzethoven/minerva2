@@ -1,0 +1,195 @@
+/**
+ * Pi Durable's entries, as assistant-ui's messages. The only translation there is,
+ * and it runs in the browser: the server sends entries and `pi.live` as they are.
+ *
+ * - A `pi.user` entry is one user message, id = the entry's id.
+ * - A Turn's `pi.assistant` entries are one assistant message, id = the first one's;
+ *   its `pi.tool-result` entries become the results of its tool calls.
+ * - A family (a Conversation and its forks) is one tree: a fork inherits its
+ *   parent's entries *with their ids*, so merging the members by id gives
+ *   assistant-ui's branches for free.
+ * - `pi.live.generation.message` is the answer being written; it is drawn as the
+ *   end of the current Turn.
+ */
+
+import type { ThreadMessageLike } from "@assistant-ui/react";
+
+export type Block =
+  | { type: "text"; text: string }
+  | { type: "thinking"; thinking: string }
+  | { type: "image"; data: string; mimeType: string }
+  | { type: "toolCall"; id: string; name: string; arguments: unknown };
+export type Message = {
+  role: "user" | "assistant" | "toolResult";
+  content: string | Block[];
+  toolCallId?: string;
+  toolName?: string;
+  details?: unknown;
+  isError?: boolean;
+  timestamp?: number;
+  stopReason?: string;
+  errorMessage?: string;
+};
+export type Entry = { id: number; conversationId: number; kind: string; model?: Message[]; data?: unknown };
+export type Live = {
+  run?: unknown;
+  generation?: { attempt: number; message?: Message };
+  tools?: { callId: string; name: string; status: string; output?: string; taskId?: number }[];
+  runFailure?: { reason: string; detail?: string };
+};
+export type Member = { id: number; parent?: { conversationId: number; at: number }; entries: Entry[]; running: boolean };
+
+export type Node = { message: ThreadMessageLike & { id: string }; parentId: string | null };
+
+const ATTACHED = "\n\n[Attached, saved in the Space]\n";
+
+/** A user message's text without the Attachment list the server appended, and the list. */
+export function splitAttached(text: string): { text: string; attachments: string[] } {
+  const at = text.indexOf(ATTACHED);
+  if (at < 0) return { text, attachments: [] };
+  const attachments = text
+    .slice(at + ATTACHED.length)
+    .split("\n")
+    .map((line) => line.match(/^- (\S+)/)?.[1])
+    .filter((p): p is string => Boolean(p));
+  return { text: text.slice(0, at), attachments };
+}
+
+type Part = Exclude<ThreadMessageLike["content"], string>[number];
+
+function userMessage(entry: Entry, message: Message): Node["message"] {
+  const blocks = typeof message.content === "string" ? [{ type: "text", text: message.content } as Block] : message.content;
+  const content: Part[] = [];
+  let attachments: string[] = [];
+  for (const block of blocks) {
+    if (block.type === "text") {
+      const split = splitAttached(block.text);
+      attachments = split.attachments;
+      content.push({ type: "text", text: split.text });
+    } else if (block.type === "image") content.push({ type: "image", image: `data:${block.mimeType};base64,${block.data}` });
+  }
+  return {
+    id: String(entry.id),
+    role: "user",
+    content,
+    createdAt: message.timestamp ? new Date(message.timestamp) : undefined,
+    attachments: attachments.map((path) => ({
+      id: path,
+      type: /\.(png|jpe?g|gif|webp)$/i.test(path) ? "image" : "document",
+      name: path.split("/").pop() ?? path,
+      status: { type: "complete" },
+      content: [],
+    })),
+    metadata: { custom: { entry: entry.id } },
+  };
+}
+
+function assistantParts(message: Message, results: Map<string, Message>): Part[] {
+  const parts: Part[] = [];
+  const blocks = typeof message.content === "string" ? [{ type: "text", text: message.content } as Block] : message.content;
+  for (const block of blocks) {
+    if (block.type === "text" && block.text) parts.push({ type: "text", text: block.text });
+    else if (block.type === "thinking" && block.thinking) parts.push({ type: "reasoning", text: block.thinking });
+    else if (block.type === "toolCall") {
+      const result = results.get(block.id);
+      const text = result && typeof result.content !== "string" ? result.content.flatMap((c) => (c.type === "text" ? [c.text] : [])).join("") : result?.content;
+      parts.push({
+        type: "tool-call",
+        toolCallId: block.id,
+        toolName: block.name,
+        args: (block.arguments ?? {}) as never,
+        ...(result ? { result: { text, details: result.details }, isError: result.isError } : {}),
+      });
+    }
+  }
+  if (message.stopReason === "error" && message.errorMessage) parts.push({ type: "text", text: `⚠️ ${message.errorMessage}` });
+  return parts;
+}
+
+/** One member's transcript as a chain of nodes, oldest first. */
+export function chainOf(entries: Entry[], live?: Live): Node[] {
+  const results = new Map<string, Message>();
+  for (const entry of entries) {
+    if (entry.kind !== "pi.tool-result") continue;
+    for (const m of entry.model ?? []) if (m.toolCallId) results.set(m.toolCallId, m);
+  }
+  const nodes: Node[] = [];
+  let turn: Node | undefined;
+  const parent = () => nodes.at(-1)?.message.id ?? null;
+  for (const entry of entries) {
+    const message = entry.model?.[0];
+    if (entry.kind === "pi.user" && message) {
+      turn = undefined;
+      nodes.push({ message: userMessage(entry, message), parentId: parent() });
+    } else if (entry.kind === "pi.assistant" && message) {
+      const parts = assistantParts(message, results);
+      if (!turn) {
+        turn = { message: { id: String(entry.id), role: "assistant", content: parts, status: { type: "complete", reason: "stop" } }, parentId: parent() };
+        nodes.push(turn);
+      } else turn.message = { ...turn.message, content: [...(turn.message.content as Part[]), ...parts] };
+    } else if (entry.kind === "pi.compaction") {
+      turn = undefined;
+      nodes.push({
+        message: { id: String(entry.id), role: "system", content: [{ type: "text", text: "Earlier messages were summarised for the Model." }] },
+        parentId: parent(),
+      });
+    }
+  }
+
+  if (live?.run) {
+    const partial = live.generation?.message ? assistantParts(live.generation.message, results) : [];
+    const running = (live.tools ?? []).filter((t) => t.status !== "done");
+    // Running tool calls the committed entries already hold show as running; nothing to add.
+    void running;
+    if (turn) {
+      turn.message = { ...turn.message, content: [...(turn.message.content as Part[]), ...partial], status: { type: "running" } };
+    } else if (partial.length) {
+      nodes.push({ message: { id: "live", role: "assistant", content: partial, status: { type: "running" } }, parentId: parent() });
+    }
+  }
+  if (live?.runFailure && !live.run) {
+    nodes.push({
+      message: { id: "failure", role: "assistant", content: [{ type: "text", text: `⚠️ The Turn failed: ${live.runFailure.detail ?? live.runFailure.reason}` }], status: { type: "incomplete", reason: "error" } },
+      parentId: parent(),
+    });
+  }
+  return nodes;
+}
+
+/**
+ * A family as one tree: every member's chain, merged by id. `head` is the
+ * active member's last message. Parents come before children, as assistant-ui
+ * requires, because each chain is oldest first and an inherited prefix is the
+ * same nodes.
+ */
+export function treeOf(members: Member[], active: number, live: Live | undefined) {
+  const seen = new Map<string, Node>();
+  const ordered: Node[] = [];
+  const lastOf = new Map<number, string | null>();
+  const sorted = [...members].sort((a, b) => (a.id === active ? 1 : b.id === active ? -1 : a.id - b.id));
+  for (const member of sorted) {
+    const chain = chainOf(member.entries, member.id === active ? live : undefined);
+    for (const node of chain) {
+      const existing = seen.get(node.message.id);
+      if (existing) {
+        if (member.id === active) existing.message = node.message;
+        continue;
+      }
+      seen.set(node.message.id, node);
+      ordered.push(node);
+    }
+    lastOf.set(member.id, chain.at(-1)?.message.id ?? null);
+  }
+  return { nodes: ordered, head: lastOf.get(active) ?? null, lastOf };
+}
+
+/** The member a visible branch belongs to: the one that ends with its last message. */
+export function memberEndingWith(members: Member[], lastOf: Map<number, string | null>, id: string | undefined): number | undefined {
+  for (const member of members) if (lastOf.get(member.id) === id) return member.id;
+  return undefined;
+}
+
+/** The pending Question in `pi.live`, by tool call id. */
+export function askedNow(live: Live | undefined): Set<string> {
+  return new Set((live?.tools ?? []).filter((t) => t.name === "ask_user_question" && t.status !== "done").map((t) => t.callId));
+}

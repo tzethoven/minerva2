@@ -1,0 +1,45 @@
+import { chromium } from "playwright-core";
+const browser = await chromium.launch();
+const page = await browser.newPage({ viewport: { width: 1280, height: 860 } });
+const errors = [];
+page.on("pageerror", (e) => errors.push("pageerror: " + e.message));
+page.on("console", (m) => m.type() === "error" && errors.push("console: " + m.text()));
+const shot = (n) => page.screenshot({ path: `/tmp/pw/${n}.png` });
+const idle = async () => { await page.waitForTimeout(300); await page.waitForSelector(".composer .act.primary:has-text('Send')", { timeout: 30000 }); };
+await page.goto("http://127.0.0.1:7375/next/?space=demo");
+await page.waitForSelector(".input");
+await page.fill(".input", "Hello there");
+await page.keyboard.press("Enter");
+await idle();
+await page.fill(".input", "Show me a table");
+await page.keyboard.press("Enter");
+await idle();
+// Edit the second user message.
+const second = page.locator(".msg.user").nth(1);
+await second.hover();
+await second.locator("button:has-text('Edit')").click();
+await page.fill(".edit-input", "Hello again, edited");
+await page.click("button:has-text('Send as a new branch')");
+await page.waitForTimeout(1500);
+await idle();
+await page.waitForTimeout(800);
+await shot("5-edited");
+console.log("after edit URL", page.url());
+// Switch back to branch 1.
+await page.locator(".msg.user").nth(1).hover();
+const prev = page.locator(".branches button").first();
+console.log("branch label", await page.locator(".branches").first().innerText().catch(() => "none"));
+await prev.click().catch((e) => console.log("no prev", e.message));
+await page.waitForTimeout(1500);
+await shot("6-branch1");
+console.log("after switch URL", page.url());
+// Regenerate the last answer.
+const last = page.locator(".msg.assistant").last();
+await last.hover();
+await last.locator("button:has-text('Regenerate')").click().catch((e) => console.log("no regen", e.message));
+await page.waitForTimeout(1500);
+await idle();
+await shot("7-regenerated");
+console.log("after regen URL", page.url());
+console.log(errors.join("\n") || "no errors");
+await browser.close();

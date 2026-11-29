@@ -37,6 +37,9 @@ import { textOf, type V1ConversationRow } from "./v1-shapes.ts";
 import { Answered, ANSWER_KEY, type QuestionAnswer, Questions, QUESTION_TOOL_NAME } from "./questions.ts";
 import { webTools } from "./web.ts";
 
+/** The bookkeeping entry every Conversation made here starts with. No message; nothing draws it. */
+export const START_KIND = "minerva.start";
+
 export interface MinervaOptions {
   models: Models;
   /** Every Conversation runs on this, until Model tiers (docs/adr/0003). */
@@ -124,7 +127,16 @@ export class Minerva {
   /** A new Conversation in the Space, owned by nobody: the owner's. */
   async create(space: Space, context: Context): Promise<Conversation> {
     const harness = await this.harness(space, context);
-    return harness.createConversation({ ownership: { kind: "ownerless" }, agent: { model: this.#options.model } }, context);
+    return harness.createConversation(
+      {
+        ownership: { kind: "ownerless" },
+        agent: { model: this.#options.model },
+        // An entry before the first message, so that message can be edited: an edit
+        // is a fork *through* the entry before it (src/v2-api.ts), and there must be one.
+        init: async (tx, id) => void (await tx.appendEntry(id, { kind: START_KIND })),
+      },
+      context,
+    );
   }
 
   /**

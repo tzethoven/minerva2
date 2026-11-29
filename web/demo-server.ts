@@ -1,0 +1,82 @@
+/**
+ * The UI spike's demo: v2's real server on a scripted Model and a made-up Space,
+ * so the new UI can be tried from a browser in the Devbox, without a credential.
+ *
+ *   node --experimental-strip-types --no-warnings web/demo-server.ts   # then http://devbox:7375/next/
+ *
+ * The Model answers by keyword: "question" asks one, "read" reads a file with a
+ * tool, "table" writes Markdown, "picture" describes an attached image; anything
+ * else is echoed back with some formatting. Slow on purpose, so streaming and
+ * joining mid-answer can be seen.
+ */
+
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
+import { createModels, fauxAssistantMessage, fauxProvider, fauxText, fauxThinking, fauxToolCall } from "@earendil-works/pi-ai";
+import { copyFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { fencedEnvironmentFor } from "../src/fence.ts";
+import { Minerva } from "../src/minerva.ts";
+import { createMinervaServer } from "../src/server.ts";
+import { localSpaceFiles } from "../src/space-files.ts";
+import { sqliteStoreFor } from "../src/store.ts";
+
+const root = process.env.DEMO_ROOT ?? "/tmp/minerva2-demo";
+const space = join(root, "demo");
+if (!existsSync(space)) {
+  mkdirSync(join(space, "plans"), { recursive: true });
+  mkdirSync(join(space, "modules/workout/state"), { recursive: true });
+  writeFileSync(join(space, "SPACE.md"), "# Demo\n\nA made-up Space for trying the new UI.\n");
+  writeFileSync(join(space, "plans/week.md"), "# This week\n\n| Day | Session |\n|---|---|\n| Mon | Legs |\n| Wed | Push |\n| Fri | Pull |\n\n- [ ] Book physio\n");
+  writeFileSync(join(space, "notes.txt"), "Plain text notes.\nEdit me in the file panel.\n");
+  writeFileSync(join(space, "modules/workout/MODULE.md"), "---\nname: Workout\ndescription: Tick off today's session.\n---\n\nThe worked example from v1's Module skill.\n");
+  copyFileSync("/tmp/workout-module.js", join(space, "modules/workout/module.js"));
+  writeFileSync(
+    join(space, "modules/workout/state/templates.json"),
+    JSON.stringify({ version: 1, templates: [{ name: "Legs", exercises: ["Squat 5×5", "RDL 3×8", "Lunges 3×10"] }] }),
+  );
+  writeFileSync(join(space, "modules/workout/state/today.json"), JSON.stringify({ version: 1, template: "Legs", done: [] }));
+}
+
+type Ctx = { messages: { role: string; content: unknown }[] };
+const lastUser = (c: Ctx) => {
+  const m = [...c.messages].reverse().find((x) => x.role === "user");
+  const content = m?.content;
+  return typeof content === "string" ? content : Array.isArray(content) ? content.map((b: any) => b.text ?? "[image]").join(" ") : "";
+};
+const answer = (context: Ctx) => {
+  const last = context.messages.at(-1);
+  if (last?.role === "toolResult") return fauxAssistantMessage(fauxText("Done — that's what I found. Anything else?"));
+  const said = lastUser(context).toLowerCase();
+  if (said.includes("question"))
+    return fauxAssistantMessage(
+      fauxToolCall("ask_user_question", { question: "Which day is legs?", details: "Two days are free.", options: [{ label: "Monday (Recommended)" }, { label: "Thursday" }] }),
+      { stopReason: "toolUse" },
+    );
+  if (said.includes("read")) return fauxAssistantMessage(fauxToolCall("read", { path: "plans/week.md" }), { stopReason: "toolUse" });
+  if (said.includes("table"))
+    return fauxAssistantMessage([
+      fauxThinking("The owner wants a table. Keep it short."),
+      fauxText("| Lift | Sets | Reps |\n|---|---|---|\n| Squat | 5 | 5 |\n| Bench | 3 | 8 |\n\n```ts\nconst total = sets * reps;\n```\n\nAnd maths, written plainly: 5 × 5 = 25."),
+    ]);
+  if (said.includes("[image]")) return fauxAssistantMessage(fauxText("I can see the picture you attached, and it's saved in `attachments/`."));
+  return fauxAssistantMessage(fauxText(`You said: **${lastUser(context).slice(0, 200)}**\n\nThis is a scripted demo Model. Try *question*, *read*, *table*, or paste a picture.`));
+};
+
+const faux = fauxProvider({ tokensPerSecond: Number(process.env.TPS) || 25 });
+faux.setResponses(Array.from({ length: 5000 }, () => (c: unknown) => answer(c as Ctx)));
+const models = createModels();
+models.setProvider(faux.provider);
+const m = faux.getModel();
+
+const minerva = new Minerva({
+  models,
+  model: { provider: m.provider, modelId: m.id },
+  storeFor: sqliteStoreFor,
+  environmentFor: fencedEnvironmentFor(root),
+  filesFor: localSpaceFiles,
+});
+const { server, stop } = createMinervaServer({ minerva, spacesRoot: root });
+const port = Number(process.env.PORT) || 7375;
+server.listen(port, "0.0.0.0", () => console.log(`[demo] http://devbox:${port}/next/ — Spaces in ${root}`));
+for (const signal of ["SIGTERM", "SIGINT"]) process.on(signal, () => void stop().then(() => minerva.close(context)).finally(() => process.exit(0)));
