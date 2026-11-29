@@ -34,6 +34,7 @@ const minerva = new Minerva({
   environmentFor: fencedEnvironmentFor(config.readRoot),
   serperApiKey: config.serperApiKey,
   filesFor: localSpaceFiles,
+  titles: true,
   onReport: (space, report) => console.error(`[minerva2] ${space.name}: ${report.kind}`, report.error),
 });
 const { server, stop } = createMinervaServer({ minerva, spacesRoot: config.spacesRoot });

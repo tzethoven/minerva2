@@ -19,12 +19,15 @@ import { defineDoc } from "@earendil-works/pi-durable";
  * started again.
  */
 /**
+ * `archived`: out of the sidebar and search, kept in the Store (CONTEXT.md, Archive). Set on
+ * the family's root, like `title`.
+ *
  * `branchOf`: the family a Conversation is a Branch of when it is not a fork. Editing the first
  * message of a Conversation that has no entry before it (one imported from v1) cannot fork,
  * because there is nothing to fork through, so the Branch is a new Conversation that names its
  * family here (src/v2-api.ts).
  */
-export const ConversationInfo = defineDoc<{ title?: string; importedFrom?: string; imported?: boolean; branchOf?: number }>({
+export const ConversationInfo = defineDoc<{ title?: string; importedFrom?: string; imported?: boolean; branchOf?: number; archived?: boolean }>({
   kind: "minerva.conversation",
   version: 1,
   scope: "conversation",

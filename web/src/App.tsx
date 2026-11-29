@@ -54,11 +54,17 @@ export function App() {
       });
   }, []);
 
+  const [archivedRows, setArchivedRows] = useState<Row[]>([]);
+  const [showArchived, setShowArchived] = useState(false);
+  const [renaming, setRenaming] = useState<string | undefined>();
   const loadRows = useCallback(() => {
     if (!space) return;
     void fetch(api(space, "conversations"))
       .then((r) => r.json())
       .then((b) => setRows(b.conversations ?? []));
+    void fetch(api(space, "conversations?archived=1"))
+      .then((r) => r.json())
+      .then((b) => setArchivedRows(b.conversations ?? []));
   }, [space]);
   useEffect(loadRows, [loadRows, refresh]);
 
@@ -66,6 +72,28 @@ export function App() {
     set({ c: String(id) }, conversation === undefined);
     setRefresh((n) => n + 1);
   });
+  // Another device's rename, archive or new Conversation: the list is read again on coming
+  // back to the page, and every few seconds while it is open (often while Minerva answers,
+  // which is when a new Title lands).
+  useEffect(() => {
+    const onVisible = () => document.visibilityState === "visible" && loadRows();
+    document.addEventListener("visibilitychange", onVisible);
+    const timer = setInterval(() => document.visibilityState === "visible" && loadRows(), live?.run ? 3000 : 20000);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      clearInterval(timer);
+    };
+  }, [loadRows, live?.run]);
+
+  const current = [...rows, ...archivedRows].find((r) => r.members.includes(conversation ?? -1));
+  const change = async (body: { title?: string; archived?: boolean }) => {
+    if (!current) return;
+    const response = await fetch(api(space, `conversations/${current.id}`), { method: "PATCH", body: JSON.stringify(body) });
+    if (!response.ok) setStray((await response.json().catch(() => ({}))).error ?? `Saving failed (${response.status})`);
+    loadRows();
+    return response.ok;
+  };
+
   // Anything that slips past every handler still says something.
   const [stray, setStray] = useState<string | undefined>();
   useEffect(() => {
@@ -128,6 +156,26 @@ export function App() {
                 </button>
               ))}
             </nav>
+            {archivedRows.length > 0 && (
+              <>
+                <button className="side-head toggle" onClick={() => setShowArchived(!showArchived)}>
+                  {showArchived ? "▾" : "▸"} Archived ({archivedRows.length})
+                </button>
+                {showArchived &&
+                  archivedRows.map((row) => (
+                    <button
+                      key={row.id}
+                      className={`row archived ${row.members.includes(conversation ?? -1) ? "on" : ""}`}
+                      onClick={() => {
+                        set({ c: String(row.open) });
+                        setPane("thread");
+                      }}
+                    >
+                      <span className="row-title">{row.title ?? row.firstMessage}</span>
+                    </button>
+                  ))}
+              </>
+            )}
             {modules.length > 0 && (
               <div className="modules">
                 <div className="side-head">Modules</div>
@@ -145,10 +193,43 @@ export function App() {
           <main className="main">
             <header className="top">
               <button className="act mobile-only" onClick={() => setPane("list")}>☰</button>
-              <span className="title">{(() => {
-                const row = rows.find((r) => r.members.includes(conversation ?? -1));
-                return row ? (row.title ?? row.firstMessage) : "New conversation";
-              })()}</span>
+              {renaming !== undefined ? (
+                <form
+                  className="rename"
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (await change({ title: renaming })) setRenaming(undefined);
+                  }}
+                >
+                  <input autoFocus value={renaming} maxLength={80} onChange={(e) => setRenaming(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setRenaming(undefined)} />
+                  <button className="act primary">Save</button>
+                  <button type="button" className="act" onClick={() => setRenaming(undefined)}>Cancel</button>
+                </form>
+              ) : (
+                <>
+                  <span className="title" onDoubleClick={() => current && setRenaming(current.title ?? current.firstMessage)}>
+                    {current ? (current.title ?? current.firstMessage) : "New conversation"}
+                    {archivedRows.includes(current!) && <span className="badge">Archived</span>}
+                  </span>
+                  {current && (
+                    <>
+                      <button className="act" title="Rename" onClick={() => setRenaming(current.title ?? current.firstMessage)}>Rename</button>
+                      {archivedRows.includes(current) ? (
+                        <button className="act" onClick={() => void change({ archived: false })}>Unarchive</button>
+                      ) : (
+                        <button
+                          className="act"
+                          onClick={async () => {
+                            if (await change({ archived: true })) set({ c: undefined });
+                          }}
+                        >
+                          Archive
+                        </button>
+                      )}
+                    </>
+                  )}
+                </>
+              )}
               {(file || module) && (
                 <button className="act mobile-only" onClick={() => setPane("files")}>
                   {module ? "Module" : "File"}

@@ -27,10 +27,13 @@ import { ConversationInfo } from "./docs.ts";
 import { type Fence, fenceFor } from "./fence.ts";
 import type { Minerva } from "./minerva.ts";
 import { toQuestionAnswer } from "./questions.ts";
+import { ownerTitle } from "./titles.ts";
 import type { Space } from "./spaces.ts";
 import { STORE_DIR } from "./store.ts";
 
 export const ATTACHMENTS_DIR = "attachments";
+/** What separates the owner's text from the list of what they attached (web/src/convert.ts). */
+const ATTACHED_MARK = "\n\n[Attached, saved in the Space]";
 export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 
 /** Never listed in the file browser: Minerva's own, v1's own, or noise. */
@@ -94,6 +97,8 @@ const messageOf = (error: unknown) => (error instanceof Error ? error.message : 
 
 export class V2Api {
   readonly #minerva: Minerva;
+  /** Families being named now, so two quick messages ask for one Title. */
+  readonly #naming = new Set<string>();
   readonly #fences = new Map<string, Fence>();
 
   constructor(minerva: Minerva) {
@@ -165,7 +170,7 @@ export class V2Api {
    * family's newest message, and naming the member that was active last so a
    * click opens where the owner left off.
    */
-  async list(space: Space, context: Context) {
+  async list(space: Space, context: Context, options: { archived?: boolean } = {}) {
     const harness = await this.#minerva.harness(space, context);
     const records = await this.#records(harness, context);
     const links = await this.#links(harness, records, context);
@@ -187,7 +192,8 @@ export class V2Api {
     const out = [];
     for (const [root, { row, latest, members, ids }] of byRoot) {
       const info = await harness.snapshot(ConversationInfo, root as ConversationId, context);
-      out.push({ id: root, open: latest, title: info?.title ?? row.name, firstMessage: row.firstMessage.split("\n\n[Attached, saved in the Space]")[0], modified: row.modified, branches: members, members: ids });
+      if (Boolean(info?.archived) !== Boolean(options.archived)) continue;
+      out.push({ id: root, open: latest, title: info?.title ?? row.name, firstMessage: row.firstMessage.split(ATTACHED_MARK)[0], modified: row.modified, branches: members, members: ids });
     }
     return out.sort((a, b) => (Date.parse(b.modified ?? "0") || 0) - (Date.parse(a.modified ?? "0") || 0));
   }
@@ -215,6 +221,55 @@ export class V2Api {
       });
     }
     return members;
+  }
+
+  /** The family's root, which holds its Title and whether it is archived. */
+  async rootOf(space: Space, id: number, context: Context): Promise<number> {
+    const harness = await this.#minerva.harness(space, context);
+    return this.#rootOf(await this.#links(harness, await this.#records(harness, context), context), id);
+  }
+
+  /** Change a family's Title or whether it is archived. `undefined` leaves a field alone. */
+  async update(space: Space, id: number, change: { title?: string; archived?: boolean }, context: Context) {
+    const harness = await this.#minerva.harness(space, context);
+    const records = await this.#records(harness, context);
+    if (!records.some((r) => r.id === id && !r.owner)) return undefined;
+    const root = this.#rootOf(await this.#links(harness, records, context), id);
+    const title = change.title === undefined ? undefined : ownerTitle(change.title);
+    if (title === "") throw Object.assign(new Error("A Title cannot be empty."), { status: 400 });
+    return harness.commit(async (tx) => {
+      const info = await tx.doc(ConversationInfo, root as ConversationId);
+      if (title !== undefined) info.title = title;
+      if (change.archived !== undefined) info.archived = change.archived;
+      return { id: root, title: info.title, archived: Boolean(info.archived) };
+    }, context);
+  }
+
+  /**
+   * Name the family after its first message, if nobody has: Minerva writes a Title once
+   * (src/titles.ts). Runs beside the answer, so the row is named while Minerva works.
+   */
+  async #nameIfUnnamed(space: Space, conversation: Conversation, context: Context): Promise<void> {
+    const root = await this.rootOf(space, conversation.id, context);
+    const key = `${space.dir}:${root}`;
+    if (this.#naming.has(key)) return;
+    const harness = await this.#minerva.harness(space, context);
+    if ((await harness.snapshot(ConversationInfo, root as ConversationId, context))?.title) return;
+    this.#naming.add(key);
+    try {
+      const first = (await this.#minerva.entries(conversation, context)).find((e) => e.kind === "pi.user");
+      const content = (first?.model?.[0] as { content?: unknown } | undefined)?.content;
+      const text = typeof content === "string" ? content : Array.isArray(content) ? content.map((b: { text?: string }) => b.text ?? "").join(" ") : "";
+      const title = await this.#minerva.title(space, text.split(ATTACHED_MARK)[0]!);
+      if (!title) return;
+      await harness.commit(async (tx) => {
+        const info = await tx.doc(ConversationInfo, root as ConversationId);
+        // The owner may have named it while Minerva was thinking: theirs wins.
+        if (!info.title) info.title = title;
+      }, context);
+    } finally {
+      this.#naming.delete(key);
+    }
   }
 
   // ---- Files ----
@@ -280,7 +335,7 @@ export class V2Api {
       lines.push(`- ${path} (${mediaType})`);
       if (IMAGE.has(mediaType)) parts.push({ type: "image", data: readFileSync(target.path).toString("base64"), mimeType: mediaType });
     }
-    parts.unshift({ type: "text", text: `${text}\n\n[Attached, saved in the Space]\n${lines.join("\n")}`.trim() });
+    parts.unshift({ type: "text", text: `${text}${ATTACHED_MARK}\n${lines.join("\n")}`.trim() });
     return parts;
   }
 
@@ -291,7 +346,22 @@ export class V2Api {
     const method = req.method ?? "GET";
     try {
       if (method === "GET" && rest[0] === "conversations" && rest.length === 1) {
-        sendJson(res, 200, { conversations: await this.list(space, context) });
+        sendJson(res, 200, { conversations: await this.list(space, context, { archived: url.searchParams.get("archived") === "1" }) });
+        return true;
+      }
+      if (method === "PATCH" && rest[0] === "conversations" && rest.length === 2) {
+        const change = JSON.parse((await body(req, 64 * 1024)).toString("utf8") || "{}") as { title?: unknown; archived?: unknown };
+        const updated = await this.update(
+          space,
+          Number(rest[1]),
+          {
+            title: typeof change.title === "string" ? change.title : undefined,
+            archived: typeof change.archived === "boolean" ? change.archived : undefined,
+          },
+          context,
+        );
+        if (!updated) sendJson(res, 404, { error: `No Conversation ${rest[1]} in ${space.name}` });
+        else sendJson(res, 200, updated);
         return true;
       }
       if (method === "GET" && rest[0] === "conversations" && rest[2] === "family") {
@@ -395,6 +465,7 @@ export class V2Api {
             const content = this.contentFor(space, message.text ?? "", message.attachments ?? []);
             await conversation.submit({ type: "input", content, requestId, whenBusy: "followUp" }, context);
             accepted(requestId);
+            void this.#nameIfUnnamed(space, conversation, context).catch((error) => console.warn("[minerva2] naming failed", error));
           })().catch((error) => fail(error, requestId));
           break;
         case "steer":

@@ -18,7 +18,7 @@ import { sqliteStoreFor } from "../../src/store.ts";
 import { scriptedModels, type Step } from "./faux.ts";
 
 const { models, model } = scriptedModels(JSON.parse(process.env.STEPS ?? "[]") as Step[], Number(process.env.TPS) || undefined);
-const minerva = new Minerva({ models, model, storeFor: sqliteStoreFor, environmentFor: fencedEnvironmentFor(process.env.SPACES_ROOT!), filesFor: localSpaceFiles });
+const minerva = new Minerva({ models, model, storeFor: sqliteStoreFor, environmentFor: fencedEnvironmentFor(process.env.SPACES_ROOT!), filesFor: localSpaceFiles, titles: process.env.TITLES === "1" });
 const { server, stop } = createMinervaServer({ minerva, spacesRoot: process.env.SPACES_ROOT!, log: () => {} });
 server.listen(0, "127.0.0.1", () => {
   const address = server.address();

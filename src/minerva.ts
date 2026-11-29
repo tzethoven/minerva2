@@ -35,6 +35,7 @@ import { ConversationInfo } from "./docs.ts";
 import type { Space } from "./spaces.ts";
 import { textOf, type V1ConversationRow } from "./v1-shapes.ts";
 import { Answered, ANSWER_KEY, type QuestionAnswer, Questions, QUESTION_TOOL_NAME } from "./questions.ts";
+import { titleFor } from "./titles.ts";
 import { webTools } from "./web.ts";
 
 /** The bookkeeping entry every Conversation made here starts with. No message; nothing draws it. */
@@ -56,6 +57,11 @@ export interface MinervaOptions {
    */
   extensions?: Extension[];
   onReport?: (space: Space, report: Report) => void;
+  /**
+   * Name new Conversations (src/titles.ts). Off unless asked for, because a Title is a second
+   * Model request, and a test's scripted Model would answer it with the next step of its script.
+   */
+  titles?: boolean;
 }
 
 export interface Sent {
@@ -258,6 +264,12 @@ export class Minerva {
     const harness = await this.harness(space, context);
     const value = answer.kind === "option" ? { kind: answer.kind, index: answer.index } : answer.kind === "text" ? { kind: answer.kind, text: answer.text } : { kind: answer.kind };
     return harness.signal(slot.taskId as never, Answered, ANSWER_KEY, value, context);
+  }
+
+  /** A Title for a Conversation opening with `firstMessage`, or `undefined`. */
+  async title(space: Space, firstMessage: string): Promise<string | undefined> {
+    if (!this.#options.titles) return undefined;
+    return titleFor(this.#options.models, this.#options.model, space.name, firstMessage);
   }
 
   async close(context: Context): Promise<void> {

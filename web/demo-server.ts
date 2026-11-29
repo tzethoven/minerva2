@@ -45,6 +45,11 @@ const lastUser = (c: Ctx) => {
   return typeof content === "string" ? content : Array.isArray(content) ? content.map((b: any) => b.text ?? "[image]").join(" ") : "";
 };
 const answer = (context: Ctx) => {
+  const first = context.messages.find((m) => m.role === "user")?.content;
+  if (typeof first === "string" && first.startsWith("Name a Conversation in the ")) {
+    const said = first.split("## The message that opened it")[1]?.trim() ?? "";
+    return fauxAssistantMessage(fauxToolCall("title", { title: `About ${said.split(/\s+/).slice(0, 3).join(" ")}` }), { stopReason: "toolUse" });
+  }
   const last = context.messages.at(-1);
   if (last?.role === "toolResult") return fauxAssistantMessage(fauxText("Done — that's what I found. Anything else?"));
   const said = lastUser(context).toLowerCase();
@@ -75,6 +80,7 @@ const minerva = new Minerva({
   storeFor: sqliteStoreFor,
   environmentFor: fencedEnvironmentFor(root),
   filesFor: localSpaceFiles,
+  titles: true,
 });
 const { server, stop } = createMinervaServer({ minerva, spacesRoot: root, nextAtRoot: true });
 const port = Number(process.env.PORT) || 7375;

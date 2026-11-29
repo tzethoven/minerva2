@@ -22,10 +22,10 @@ after(() => {
 });
 
 /** A v2 server on a fresh Spaces root, scripted with `steps`. */
-export async function server(steps: Step[], tps?: number, root = spacesRoot("sport")) {
+export async function server(steps: Step[], tps?: number, root = spacesRoot("sport"), env: Record<string, string> = {}) {
   if (!roots.includes(root)) roots.push(root);
   const child = spawn(process.execPath, ["--experimental-strip-types", "--no-warnings", CHILD], {
-    env: { PATH: process.env.PATH, SPACES_ROOT: root, STEPS: JSON.stringify(steps), TPS: tps ? String(tps) : "" },
+    env: { PATH: process.env.PATH, SPACES_ROOT: root, STEPS: JSON.stringify(steps), TPS: tps ? String(tps) : "", ...env },
     stdio: ["ignore", "pipe", "inherit"],
   });
   children.push(child);
