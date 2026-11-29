@@ -72,6 +72,10 @@ are in `0007/`.
   through the shadow root, so they are part of the Module contract. The new Shell defines them.
 - **The bundle is 240 KB gzipped** (800 KB raw). That's fine on the tailnet; code-splitting can
   come later.
+- **Nothing worked over the tailnet at first.** `crypto.randomUUID()` exists only in a secure
+  context. `http://devbox:7375` is not one, while localhost is, so every Send threw silently for
+  the owner and passed in the e2e. The e2e now also runs as `http://devbox`
+  (`web/e2e/5-over-the-tailnet.mjs`). The same applies to the Host over plain HTTP.
 - **assistant-ui gotchas:** an attachment adapter's `accept` must be `"*"`, not `"*/*"`, or every
   file is silently refused. And a branch switch arrives in `unstable_onBranchChange`, not in
   `setMessages`.

@@ -59,6 +59,14 @@ function attachmentAdapter(space: string): AttachmentAdapter {
   };
 }
 
+/**
+ * A request id. Not `crypto.randomUUID()`: that exists only in a secure context,
+ * and `http://devbox:7375` over the tailnet is not one, so every send threw
+ * before reaching the socket (localhost is secure, which is why the e2e passed).
+ */
+const requestId = () =>
+  `${Date.now().toString(36)}-${Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("")}`;
+
 const textOf = (message: AppendMessage) =>
   message.content.flatMap((p) => (p.type === "text" ? [p.text] : [])).join("\n");
 
@@ -148,7 +156,7 @@ export function useMinervaRuntime(space: string, conversation: number | undefine
         type: "input",
         text: textOf(message),
         attachments: (message.attachments ?? []).map((a) => a.id),
-        requestId: crypto.randomUUID(),
+        requestId: requestId(),
       });
     },
     onEdit: async (message) => {
@@ -157,11 +165,11 @@ export function useMinervaRuntime(space: string, conversation: number | undefine
         before: Number(message.sourceId),
         text: textOf(message),
         attachments: (message.attachments ?? []).map((a) => a.id),
-        requestId: crypto.randomUUID(),
+        requestId: requestId(),
       });
     },
     onReload: async (parentId) => {
-      if (parentId) socket.send({ type: "reload", before: Number(parentId), requestId: crypto.randomUUID() });
+      if (parentId) socket.send({ type: "reload", before: Number(parentId), requestId: requestId() });
     },
     onCancel: async () => socket.send({ type: "abort" }),
     // Branch switching needs `setMessages` to exist; what was switched to arrives in
