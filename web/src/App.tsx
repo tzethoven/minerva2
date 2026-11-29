@@ -177,6 +177,9 @@ export function App() {
               + New conversation
             </button>
             <input className="search" type="search" placeholder="Search this Space" value={query} onChange={(e) => setQuery(e.target.value)} />
+            {/* The one part of the sidebar that grows without end scrolls on its own; Memory, Modules
+                and the foot stay at the bottom. */}
+            <div className="side-list">
             {hits !== undefined && (
               <nav className="rows hits">
                 {hits.length === 0 && <div className="row-meta none">Nothing found.</div>}
@@ -243,6 +246,8 @@ export function App() {
                   ))}
               </>
             )}
+            </div>
+            <div className="side-bottom">
             <MemoryList space={space} open={file} onOpen={openFile} changes={refresh + committed} />
             {modules.length > 0 && (
               <div className="modules">
@@ -254,6 +259,7 @@ export function App() {
                 ))}
               </div>
             )}
+            </div>
             <div className="side-foot">
               <button className="act" onClick={() => setAppearance(true)}>Appearance</button>
               <a className="legacy" href="/index.html?legacy=1">v1's Shell</a>

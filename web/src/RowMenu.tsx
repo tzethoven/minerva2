@@ -23,6 +23,8 @@ export function ConversationRow({
   children?: ReactNode;
 }) {
   const [menu, setMenu] = useState(false);
+  // Opens upward near the bottom of the scrolling list, so it isn't cut off there.
+  const [up, setUp] = useState(false);
   const [renaming, setRenaming] = useState<string | undefined>();
   const wrap = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -64,7 +66,12 @@ export function ConversationRow({
         <span className="row-title">{title}</span>
         {children}
       </button>
-      <button className="row-more" aria-label="More" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)}>
+      <button className="row-more" aria-label="More" aria-haspopup="menu" aria-expanded={menu} onClick={() => {
+          const row = wrap.current?.getBoundingClientRect();
+          const list = wrap.current?.closest(".side-list")?.getBoundingClientRect();
+          setUp(Boolean(row && list && list.bottom - row.bottom < 96));
+          setMenu(!menu);
+        }}>
         <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
           <circle cx="5" cy="12" r="1.8" />
           <circle cx="12" cy="12" r="1.8" />
@@ -72,7 +79,7 @@ export function ConversationRow({
         </svg>
       </button>
       {menu && (
-        <div className="row-menu" role="menu">
+        <div className={`row-menu ${up ? "up" : ""}`} role="menu">
           <button role="menuitem" onClick={() => (setMenu(false), setRenaming(title))}>
             Rename
           </button>
