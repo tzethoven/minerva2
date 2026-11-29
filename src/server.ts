@@ -30,6 +30,7 @@ import { toQuestionAnswer } from "./questions.ts";
 import { toV1Entries } from "./v1-shapes.ts";
 import { V2Api } from "./v2-api.ts";
 import { deleteModuleState, listModuleState, MODULE_STATE_LIMIT, readModuleState, writeModuleState } from "./v1/module-state.ts";
+import { listMemory, readMemoryFile } from "./v1/memory.ts";
 import { listModules, readModuleAsset } from "./v1/modules.ts";
 
 export interface ServerOptions {
@@ -73,7 +74,6 @@ const NOT_YET: { test: (rest: string[], method: string) => boolean; what: string
   { test: (r, m) => r[0] === "conversations" && m === "PATCH", what: "Renaming a Conversation" },
   { test: (r, m) => r[0] === "conversations" && m === "DELETE", what: "Deleting a Conversation" },
   { test: (r) => r[0] === "attachments", what: "Attachments" },
-  { test: (r) => r[0] === "memory" && r[1] === "file", what: "Reading a Memory file" },
   { test: (r) => r[0] === "modules" && (r[2] === "errand" || r[2] === "fetch"), what: "A Module's Errands and fetch" },
 ];
 
@@ -215,11 +215,15 @@ export function createMinervaServer(options: ServerOptions): MinervaServer {
       return true;
     }
 
-    // Read by the Shell every time a Space opens and every Turn settles. Memory
-    // is not in v2 yet, and an empty list is the honest answer: the section shows
-    // nothing rather than an error on every Turn.
-    if (method === "GET" && rest.length === 1 && rest[0] === "memory") {
-      sendJson(res, 200, { memory: [] });
+    // Memory, by v1's own rule (`src/v1/memory.ts`), at v1's routes: v1's Shell lists it, and a
+    // Module reads it through `api.memory` (docs/issues/0012).
+    if (method === "GET" && rest[0] === "memory" && rest.length === 1) {
+      sendJson(res, 200, { memory: listMemory(target as never) });
+      return true;
+    }
+    if (method === "GET" && rest[0] === "memory" && rest[1] === "file" && rest.length === 2) {
+      const result = readMemoryFile(target as never, url.searchParams.get("path") ?? "");
+      sendJson(res, "error" in result ? 403 : 200, result);
       return true;
     }
 

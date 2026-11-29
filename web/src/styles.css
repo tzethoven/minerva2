@@ -133,3 +133,6 @@ a { color: var(--accent); }
 .none { padding: 8px; }
 .msg.found { animation: found 2.5s ease-out; border-radius: var(--radius); }
 @keyframes found { 0%, 40% { background: var(--accent-soft); } 100% { background: transparent; } }
+
+.tree-note { color: var(--muted); font-size: 12px; margin-left: 6px; }
+.tree-note.empty { display: block; padding: 4px 8px; margin: 0; }

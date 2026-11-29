@@ -7,7 +7,7 @@
 import { AssistantRuntimeProvider } from "@assistant-ui/react";
 import { useCallback, useEffect, useState } from "react";
 
-import { FileTree, FileView } from "./Files.tsx";
+import { FileView, MemoryList } from "./Files.tsx";
 import { ModulePane, useModules } from "./Modules.tsx";
 import { api, SocketContext, useMinervaRuntime } from "./runtime.tsx";
 import { Thread } from "./Thread.tsx";
@@ -100,7 +100,7 @@ export function App() {
   }, [space]);
   useEffect(loadRows, [loadRows, refresh]);
 
-  const { runtime, socket, live, error, connection, clearError } = useMinervaRuntime(space, conversation, (id) => {
+  const { runtime, socket, live, error, connection, clearError, committed } = useMinervaRuntime(space, conversation, (id) => {
     set({ c: String(id) }, conversation === undefined);
     setRefresh((n) => n + 1);
   });
@@ -230,6 +230,7 @@ export function App() {
                   ))}
               </>
             )}
+            <MemoryList space={space} open={file} onOpen={openFile} changes={refresh + committed} />
             {modules.length > 0 && (
               <div className="modules">
                 <div className="side-head">Modules</div>
@@ -240,8 +241,6 @@ export function App() {
                 ))}
               </div>
             )}
-            <div className="side-head">Files</div>
-            <FileTree space={space} open={file} onOpen={openFile} refresh={refresh} />
             <a className="legacy" href="/index.html?legacy=1">v1's Shell (no Attachments in v2)</a>
           </aside>
           <main className="main">
@@ -309,7 +308,7 @@ export function App() {
               {module ? (
                 <ModulePane key={`${space}/${module}`} space={space} name={module} onClose={() => set({ module: undefined })} />
               ) : (
-                <FileView space={space} path={file!} onClose={() => set({ file: undefined })} />
+                <FileView key={`${space}/${file}`} space={space} path={file!} changes={refresh + committed} onClose={() => set({ file: undefined })} />
               )}
             </section>
           )}

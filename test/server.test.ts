@@ -21,7 +21,7 @@ test("the Shell's boot calls answer in v1's shapes", async () => {
   const capabilities = await s.get("/api/capabilities");
   assert.deepEqual(capabilities.body.skills, []);
   assert.deepEqual((await s.get("/api/spaces/sport/conversations")).body, { conversations: [] });
-  assert.deepEqual((await s.get("/api/spaces/sport/memory")).body, { memory: [] });
+  assert.deepEqual((await s.get("/api/spaces/sport/memory")).body.memory.map((f: { path: string }) => f.path), ["AGENTS.md"]);
   assert.deepEqual((await s.get("/api/spaces/sport/modules")).body, { modules: [] });
   assert.equal((await s.get("/api/spaces/nowhere/conversations")).status, 404);
 });
@@ -113,9 +113,9 @@ test("what v2 does not do yet is refused with a sentence, not missing silently",
   shell.send({ type: "revert", targetId: "1", continuation: { kind: "message", text: "x" } });
   const refused = await shell.until((f) => f.type === "error", "a refusal");
   assert.match(refused.message, /"revert" is not in Minerva 2 yet/);
-  const memoryFile = await s.get("/api/spaces/sport/memory/file?path=AGENTS.md");
-  assert.equal(memoryFile.status, 501);
-  assert.match(memoryFile.body.error, /Reading a Memory file is not in Minerva 2 yet/);
+  const errand = await s.get("/api/spaces/sport/modules/workout/errand");
+  assert.equal(errand.status, 501);
+  assert.match(errand.body.error, /A Module's Errands and fetch is not in Minerva 2 yet/);
   shell.close();
 });
 

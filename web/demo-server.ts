@@ -26,7 +26,7 @@ const space = join(root, "demo");
 if (!existsSync(space)) {
   mkdirSync(join(space, "plans"), { recursive: true });
   mkdirSync(join(space, "modules/workout/state"), { recursive: true });
-  writeFileSync(join(space, "SPACE.md"), "# Demo\n\nA made-up Space for trying the new UI.\n");
+  writeFileSync(join(space, "AGENTS.md"), "# Demo\n\nA made-up Space for trying the new UI.\n");
   writeFileSync(join(space, "plans/week.md"), "# This week\n\n| Day | Session |\n|---|---|\n| Mon | Legs |\n| Wed | Push |\n| Fri | Pull |\n\n- [ ] Book physio\n");
   writeFileSync(join(space, "notes.txt"), "Plain text notes.\nEdit me in the file panel.\n");
   writeFileSync(join(space, "modules/workout/MODULE.md"), "---\nname: Workout\ndescription: Tick off today's session.\n---\n\nThe worked example from v1's Module skill.\n");
@@ -36,6 +36,29 @@ if (!existsSync(space)) {
     JSON.stringify({ version: 1, templates: [{ name: "Legs", exercises: ["Squat 5×5", "RDL 3×8", "Lunges 3×10"] }] }),
   );
   writeFileSync(join(space, "modules/workout/state/today.json"), JSON.stringify({ version: 1, template: "Legs", done: [] }));
+}
+// A Module that reads Memory (docs/issues/0012): this week's plan, and every Memory file.
+if (!existsSync(join(space, "modules/plan"))) {
+  mkdirSync(join(space, "modules/plan"), { recursive: true });
+  writeFileSync(join(space, "modules/plan/MODULE.md"), "---\nname: Plan\ndescription: This week's plan, read from Memory.\n---\n");
+  writeFileSync(
+    join(space, "modules/plan/module.js"),
+    `export async function mount(root, api) {
+  const files = await api.memory.list();
+  const week = await api.memory.read("plans/week.md");
+  let refused = "";
+  try { await api.memory.read("modules/workout/module.js"); } catch (e) { refused = e.message; }
+  root.innerHTML = "<h3>This week</h3><pre class='week'></pre><h3>Memory</h3><ul class='files'></ul><p class='refused'></p>";
+  root.querySelector(".week").textContent = week;
+  for (const f of files) {
+    const li = document.createElement("li");
+    li.textContent = f.path + (f.brief ? " (Space Brief)" : f.attachment ? " (Attachment)" : "");
+    root.querySelector(".files").append(li);
+  }
+  root.querySelector(".refused").textContent = refused;
+}
+`,
+  );
 }
 
 type Ctx = { messages: { role: string; content: unknown }[] };
@@ -51,11 +74,17 @@ const answer = (context: Ctx) => {
     return fauxAssistantMessage(fauxToolCall("title", { title: `About ${said.split(/\s+/).slice(0, 3).join(" ")}` }), { stopReason: "toolUse" });
   }
   const last = context.messages.at(-1);
-  if (last?.role === "toolResult") return fauxAssistantMessage(fauxText("Done — that's what I found. Anything else?"));
+  if (last?.role === "toolResult") return fauxAssistantMessage(fauxText(`Done — that's what I found. ${"Anything else? ".repeat(8)}`));
   const said = lastUser(context).toLowerCase();
   if (said.includes("question"))
     return fauxAssistantMessage(
       fauxToolCall("ask_user_question", { question: "Which day is legs?", details: "Two days are free.", options: [{ label: "Monday (Recommended)" }, { label: "Thursday" }] }),
+      { stopReason: "toolUse" },
+    );
+  // Rewrites a Memory file mid-Turn, then answers slowly, so an open viewer can be seen to update.
+  if (said.includes("remember"))
+    return fauxAssistantMessage(
+      fauxToolCall("write", { path: "plans/week.md", content: `# This week\n\nRemembered: ${lastUser(context).slice(0, 80)}\n` }),
       { stopReason: "toolUse" },
     );
   if (said.includes("read")) return fauxAssistantMessage(fauxToolCall("read", { path: "plans/week.md" }), { stopReason: "toolUse" });

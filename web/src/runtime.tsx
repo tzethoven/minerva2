@@ -265,5 +265,8 @@ export function useMinervaRuntime(space: string, conversation: number | undefine
     },
   });
 
-  return { runtime, socket, live, error, connection, clearError: () => setError(undefined), active };
+  // How many entries the open family has committed: moves on every message and tool result a
+  // Turn writes, which is when a file in the Space may have changed.
+  const committed = members.reduce((n, m) => n + m.entries.length, 0);
+  return { runtime, socket, live, error, connection, clearError: () => setError(undefined), active, committed };
 }

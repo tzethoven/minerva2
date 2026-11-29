@@ -26,7 +26,7 @@ await page.screenshot({ path: "/tmp/pw/9-sent-image.png" });
 // Files: open plans/week.md, edit, save.
 await page.click(".tree-row.dir:has-text('plans')");
 await page.click(".tree-row.file:has-text('week.md')");
-await page.waitForSelector(".file-view .md table");
+await page.waitForSelector(".file-view .md h1"); // Not the table: earlier runs rewrite the file.
 await page.screenshot({ path: "/tmp/pw/10-file.png" });
 await page.click(".file-view button:has-text('Edit')");
 await page.fill(".editor", "# This week\n\nEdited in the new UI.\n");

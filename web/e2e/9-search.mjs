@@ -9,7 +9,7 @@ const idle = async () => { await page.waitForTimeout(400); await page.waitForSel
 const word = `zebra${Date.now() % 100000}`;
 await page.goto("http://devbox:7375/next/?space=demo");
 await page.waitForSelector(".input");
-await page.fill(".input", `Remember the ${word} fence`); await page.keyboard.press("Enter"); await idle();
+await page.fill(".input", `Keep the ${word} fence`); await page.keyboard.press("Enter"); await idle();
 for (let i = 0; i < 6; i++) { await page.fill(".input", `Filler message ${i}`); await page.keyboard.press("Enter"); await idle(); }
 // Edit the first message so the original is on another Branch.
 const first = page.locator(".msg.user").first();
@@ -24,8 +24,8 @@ check((await page.locator(`.msg:has-text('${word}')`).count()) === 0, "the word 
 await page.fill(".search", word);
 await page.waitForSelector(".hit", { timeout: 5000 });
 const hits = await page.locator(".hit").allInnerTexts();
-check(hits.length === 2 && hits.some((h) => h.includes("You: Remember the")) && hits.some((h) => h.includes("Minerva:")), `two hits, the message and its echo: ${JSON.stringify(hits)}`);
-await page.locator(".hit:has-text('You: Remember the')").click();
+check(hits.length === 2 && hits.some((h) => h.includes("You: Keep the")) && hits.some((h) => h.includes("Minerva:")), `two hits, the message and its echo: ${JSON.stringify(hits)}`);
+await page.locator(".hit:has-text('You: Keep the')").click();
 await page.waitForSelector(`.msg.user:has-text('${word}')`, { timeout: 5000 });
 check(page.url() !== branchUrl, "the hit opens the other Branch");
 await page.waitForSelector(".msg.found", { timeout: 5000 });
