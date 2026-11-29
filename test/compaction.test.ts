@@ -31,7 +31,8 @@ function sentTokens(request: TranscriptContext): number {
           .join("\n");
   const parts = request.messages.map((m: any) => {
     if (m.role === "system") {
-      return [text(m.content ?? ""), ...(m.toolsAdded ?? []).map((t: unknown) => `tool+:${JSON.stringify(t)}`)].filter((p) => p.length > 0).join("\n");
+      const prompt = [text(m.content ?? ""), ...Object.values(m.sections ?? {}).filter((v) => v !== null)].filter((p) => (p as string).length > 0).join("\n\n");
+      return [prompt, ...(m.toolsAdded ?? []).map((t: unknown) => `tool+:${JSON.stringify(t)}`)].filter((p) => p.length > 0).join("\n");
     }
     if (m.role === "toolResult") return [m.toolName, text(m.content)].join("\n");
     return text(m.content);

@@ -25,7 +25,7 @@ export function spaceBrief(space: Space, files: SpaceFiles) {
 }
 
 /**
- * The tools a Conversation has: Pi Durable's `read`, `write`, `edit` and `bash`.
+ * The tools a Conversation has: Pi Durable's `read` (in `ReadTool`), `write`, `edit` and `bash`.
  *
  * They are unfenced here and fenced by where they run: every one of them reaches
  * files only through the Execution Environment, which is `src/fence.ts`. `bash`
@@ -37,5 +37,11 @@ export function spaceBrief(space: Space, files: SpaceFiles) {
  */
 export const SpaceTools = defineExtension({
   name: "minerva.space-tools",
-  tools: [createReadTool(), createWriteTool(), createEditTool(), createBashTool()].map(sayingRefusals),
+  tools: [createWriteTool(), createEditTool(), createBashTool()].map(sayingRefusals),
+});
+
+/** `read`, on its own, so an Errand can have it without `write`, `edit` or `bash` (src/errands.ts). */
+export const ReadTool = defineExtension({
+  name: "minerva.read",
+  tools: [createReadTool()].map(sayingRefusals),
 });

@@ -55,6 +55,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from "node:pat
 
 import type { EnvironmentFor } from "./seams.ts";
 import type { Space } from "./spaces.ts";
+import { BUNDLED_SKILLS_DIR } from "./skills.ts";
 import { STORE_DIR } from "./store.ts";
 
 function isSecret(path: string): boolean {
@@ -114,7 +115,10 @@ export function fenceFor(space: Space, readRoot: string): Fence {
   const store = join(writeRoot, STORE_DIR);
   // Listed rather than assumed nested: a read root pointed somewhere else must not
   // fence a Conversation out of its own Space.
-  const readRoots = [realRoot(readRoot), writeRoot];
+  // And Minerva's own Skills (src/skills.ts), which the prompt tells the Model to `read`. Read
+  // only: a Model editing Minerva's instructions for writing Modules is a Space deciding what
+  // Minerva may do (v1 docs/adr/0009).
+  const readRoots = [realRoot(readRoot), writeRoot, realRoot(BUNDLED_SKILLS_DIR)];
   const madeHere = new Set<string>();
 
   const common = (path: string, real: string): string | undefined => {

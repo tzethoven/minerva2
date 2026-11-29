@@ -113,9 +113,9 @@ test("what v2 does not do yet is refused with a sentence, not missing silently",
   shell.send({ type: "revert", targetId: "1", continuation: { kind: "message", text: "x" } });
   const refused = await shell.until((f) => f.type === "error", "a refusal");
   assert.match(refused.message, /"revert" is not in Minerva 2 yet/);
-  const errand = await s.get("/api/spaces/sport/modules/workout/errand");
-  assert.equal(errand.status, 501);
-  assert.match(errand.body.error, /A Module's Errands and fetch is not in Minerva 2 yet/);
+  const attachments = await s.get("/api/spaces/sport/attachments");
+  assert.equal(attachments.status, 501);
+  assert.match(attachments.body.error, /Attachments is not in Minerva 2 yet/);
   shell.close();
 });
 

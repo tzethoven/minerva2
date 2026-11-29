@@ -25,6 +25,7 @@ RUN npm ci --omit=dev
 
 COPY src ./src
 COPY static ./static
+COPY skills ./skills
 COPY --from=web /web/dist ./web/dist
 
 # Spaces are bind-mounted here. Each Space keeps its Conversations in its own

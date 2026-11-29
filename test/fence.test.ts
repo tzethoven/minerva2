@@ -298,7 +298,8 @@ describe("a Space contributes instructions, never code", () => {
     } finally {
       await minerva.close(context);
     }
-    assert.deepEqual(Object.keys(seen.sections).sort(), ["space", "space_brief"]);
+    // `skills` is Minerva's own and the Space's Modules (src/skills.ts), never `.agents/skills`.
+    assert.deepEqual(Object.keys(seen.sections).sort(), ["skills", "space", "space_brief"]);
     assert.doesNotMatch(JSON.stringify(seen.sections), /not Minerva|evil/);
     assert.deepEqual(seen.tools.sort(), ["ask_user_question", "bash", "edit", "read", "web_fetch", "write"]);
     assert.equal(existsSync(join(home, "planted-by-extension")), false);

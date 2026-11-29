@@ -31,6 +31,7 @@ import { toV1Entries } from "./v1-shapes.ts";
 import { V2Api } from "./v2-api.ts";
 import { deleteModuleState, listModuleState, MODULE_STATE_LIMIT, readModuleState, writeModuleState } from "./v1/module-state.ts";
 import { listMemory, readMemoryFile } from "./v1/memory.ts";
+import { fetchForModule } from "./v1/module-fetch.ts";
 import { listModules, readModuleAsset } from "./v1/modules.ts";
 
 export interface ServerOptions {
@@ -74,7 +75,6 @@ const NOT_YET: { test: (rest: string[], method: string) => boolean; what: string
   { test: (r, m) => r[0] === "conversations" && m === "PATCH", what: "Renaming a Conversation" },
   { test: (r, m) => r[0] === "conversations" && m === "DELETE", what: "Deleting a Conversation" },
   { test: (r) => r[0] === "attachments", what: "Attachments" },
-  { test: (r) => r[0] === "modules" && (r[2] === "errand" || r[2] === "fetch"), what: "A Module's Errands and fetch" },
 ];
 
 function sendJson(res: ServerResponse, status: number, body: unknown): void {
@@ -253,6 +253,44 @@ export function createMinervaServer(options: ServerOptions): MinervaServer {
           answer(writeModuleState(target as never, rest[1]!, document, Buffer.concat(chunks).toString("utf8")));
         } else if (method === "DELETE" && document) answer(deleteModuleState(target as never, rest[1]!, document));
         else sendJson(res, 405, { error: `${method} is not something a state document does` });
+        return true;
+      }
+      // An Errand (src/errands.ts): POST runs one and answers with what `result` wrote; GET says
+      // whether one is running. Every refusal is a 403 with a sentence, as in v1.
+      if (rest[2] === "errand" && rest.length === 3) {
+        if (method === "GET") answer(await minerva.errand(target, rest[1]!, undefined, context));
+        else if (method === "POST") {
+          const chunks: Buffer[] = [];
+          let size = 0;
+          for await (const chunk of req) {
+            size += (chunk as Buffer).length;
+            if (size > MODULE_STATE_LIMIT) {
+              sendJson(res, 403, { error: `Too big to ask for: an Errand may be at most ${MODULE_STATE_LIMIT} bytes` });
+              return true;
+            }
+            chunks.push(chunk as Buffer);
+          }
+          let asked: { document?: unknown; action?: unknown; schema?: unknown };
+          try {
+            asked = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}");
+          } catch {
+            sendJson(res, 403, { error: "An Errand is asked for as JSON: { document, action, schema }" });
+            return true;
+          }
+          answer(await minerva.errand(target, rest[1]!, { document: String(asked.document ?? ""), action: String(asked.action ?? ""), schema: asked.schema }, context));
+        } else sendJson(res, 405, { error: `${method} is not something an Errand does` });
+        return true;
+      }
+      // `api.fetch`: the web for a Module, public internet only (src/v1/module-fetch.ts). The
+      // site's own bytes and status, not JSON, so `response.ok` means what a Module thinks.
+      if (rest[2] === "fetch" && rest.length === 3) {
+        if (method !== "GET") {
+          sendJson(res, 405, { error: `${method} is not something api.fetch does` });
+          return true;
+        }
+        const fetched = await fetchForModule(target as never, rest[1]!, url.searchParams.get("url") ?? "");
+        res.writeHead(fetched.status, fetched.headers);
+        res.end(fetched.body);
         return true;
       }
       if (method === "GET" && rest.length === 3) {

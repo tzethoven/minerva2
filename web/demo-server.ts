@@ -61,6 +61,32 @@ if (!existsSync(join(space, "modules/plan"))) {
   );
 }
 
+// A Module with an Errand and a fetch (docs/issues/0015): "Suggest" asks Minerva for the next
+// session, written to state/next.json; "Fetch" asks for a private address and shows the refusal.
+if (!existsSync(join(space, "modules/coach"))) {
+  mkdirSync(join(space, "modules/coach"), { recursive: true });
+  writeFileSync(join(space, "modules/coach/MODULE.md"), "---\nname: Coach\ndescription: Suggests the next session. `next` holds it.\n---\n");
+  writeFileSync(
+    join(space, "modules/coach/module.js"),
+    `const SCHEMA = { type: "object", properties: { session: { type: "string" }, sets: { type: "integer" } }, required: ["session", "sets"] };
+export async function mount(root, api) {
+  root.innerHTML = "<p class='next'></p><button class='suggest'>Suggest</button> <button class='fetch'>Fetch</button><p class='status'></p>";
+  const draw = (next) => (root.querySelector(".next").textContent = next ? next.session + " × " + next.sets : "No session yet.");
+  const status = (text) => (root.querySelector(".status").textContent = text);
+  draw(await api.state.read("next"));
+  if (await api.errand.inFlight()) status("Minerva is thinking…");
+  root.querySelector(".suggest").onclick = () => {
+    status("Minerva is thinking…");
+    api.errand.run({ document: "next", action: "Suggest the next session", schema: SCHEMA })
+      .then((next) => (draw(next), status("Written.")), (e) => status(e.message));
+  };
+  root.querySelector(".fetch").onclick = () =>
+    api.fetch("http://127.0.0.1:7375/").then((r) => status("Fetched " + r.status), (e) => status(e.message));
+}
+`,
+  );
+}
+
 type Ctx = { messages: { role: string; content: unknown }[] };
 const lastUser = (c: Ctx) => {
   const m = [...c.messages].reverse().find((x) => x.role === "user");
@@ -79,6 +105,13 @@ const answer = (context: Ctx) => {
     const asked = (firstText.match(/\[User\]: ([^\n]{0,60})/g) ?? []).map((l) => l.slice(8));
     return fauxAssistantMessage(fauxText(`## Goal\n\nA demo summary of ${asked.length} messages.\n\n## What was asked\n\n${asked.map((a) => `- ${a}`).join("\n")}`));
   }
+  // An Errand (src/errands.ts): answered through `result`, after a pause so "thinking" shows.
+  if (typeof firstText === "string" && firstText.startsWith("You are running an Errand for the")) {
+    if (context.messages.at(-1)?.role === "toolResult") return fauxAssistantMessage(fauxText("Done."));
+    const sessions = ["Squat 5×5", "Deadlift 3×5", "Bench 5×5", "Row 4×8"];
+    const pick = sessions[Math.floor(Math.random() * sessions.length)]!;
+    return fauxAssistantMessage(fauxToolCall("result", { session: pick.split(" ")[0]!, sets: Number(pick.split(" ")[1]![0]) }), { stopReason: "toolUse" });
+  }
   const last = context.messages.at(-1);
   if (last?.role === "toolResult") return fauxAssistantMessage(fauxText(`Done — that's what I found. ${"Anything else? ".repeat(8)}`));
   const said = lastUser(context).toLowerCase();
@@ -91,6 +124,13 @@ const answer = (context: Ctx) => {
   if (said.includes("remember"))
     return fauxAssistantMessage(
       fauxToolCall("write", { path: "plans/week.md", content: `# This week\n\nRemembered: ${lastUser(context).slice(0, 80)}\n` }),
+      { stopReason: "toolUse" },
+    );
+  // Writes a Module in the Turn (docs/issues/0015): "build a module called <name>".
+  const build = /build a module called (\w+)/.exec(said);
+  if (build)
+    return fauxAssistantMessage(
+      fauxToolCall("write", { path: `modules/${build[1]}/module.js`, content: `export function mount(el) { el.innerHTML = "<p class='built'>Hello from ${build[1]}</p>"; }\n` }),
       { stopReason: "toolUse" },
     );
   if (said.includes("read")) return fauxAssistantMessage(fauxToolCall("read", { path: "plans/week.md" }), { stopReason: "toolUse" });

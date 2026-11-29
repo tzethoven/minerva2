@@ -31,7 +31,9 @@ import {
   type SubmissionId,
 } from "@earendil-works/pi-durable";
 
-import { SpaceTools, spaceBrief } from "./extensions.ts";
+import { errandExtensions, type ErrandRequest } from "./errands.ts";
+import { ReadTool, SpaceTools, spaceBrief } from "./extensions.ts";
+import { spaceSkills } from "./skills.ts";
 import type { EnvironmentFor, SpaceFilesFor, StoreFor } from "./seams.ts";
 import { ConversationInfo } from "./docs.ts";
 import type { Space } from "./spaces.ts";
@@ -64,6 +66,8 @@ export interface MinervaOptions {
    * Model request, and a test's scripted Model would answer it with the next step of its script.
    */
   titles?: boolean;
+  /** How long an Errand may take (src/errands.ts). */
+  errandTimeoutMs?: number;
 }
 
 export interface Sent {
@@ -75,6 +79,7 @@ export interface Sent {
 
 export class Minerva {
   readonly #options: MinervaOptions;
+  readonly #errands = new Map<string, ReturnType<typeof errandExtensions>>();
   readonly #harnesses = new Map<string, Promise<Harness>>();
 
   constructor(options: MinervaOptions) {
@@ -101,17 +106,24 @@ export class Minerva {
   async #open(space: Space, context: Context): Promise<Harness> {
     const { models, storeFor, environmentFor, filesFor, settings, serperApiKey, extensions, onReport } = this.#options;
     const registry = createRegistry();
-    registry.install(spaceBrief(space, filesFor(space)));
-    registry.install(SpaceTools);
-    registry.install(webTools(serperApiKey));
-    registry.install(Questions);
-    for (const extension of extensions ?? []) registry.install(extension);
+    const brief = spaceBrief(space, filesFor(space));
+    const web = webTools(serperApiKey);
+    const errands = errandExtensions(space, {
+      model: this.#options.model,
+      conversationExtensions: () => [brief, ReadTool, web],
+      timeoutMs: this.#options.errandTimeoutMs,
+    });
+    this.#errands.set(space.dir, errands);
+    // Every Conversation's, in this order. An Errand's Conversation selects its own (src/errands.ts),
+    // and `result` is in no one else's.
+    const selected = [brief, spaceSkills(space), ReadTool, SpaceTools, web, Questions, errands.ErrandTask, ...(extensions ?? [])];
+    for (const extension of [...selected, errands.ErrandResultTool]) registry.install(extension);
     const harness = await Harness.open(
       await storeFor(space, context),
       {
         models,
         registry,
-        settings,
+        settings: { ...settings, extensions: selected },
         env: environmentFor(space),
         identity: { attribution: null },
         onReport: (report) => onReport?.(space, report),
@@ -269,6 +281,16 @@ export class Minerva {
   }
 
   /** A Title for a Conversation opening with `firstMessage`, or `undefined`. */
+  /**
+   * A Module's Errands (src/errands.ts): run one and wait for its document, or ask whether one
+   * is running. Answers are v1's shapes, a refusal being `{ error }`.
+   */
+  async errand(space: Space, moduleId: string, request: ErrandRequest | undefined, context: Context) {
+    const harness = await this.harness(space, context);
+    const errands = this.#errands.get(space.dir)!;
+    return request ? errands.run(harness, moduleId, request, context) : errands.status(harness, moduleId, context);
+  }
+
   /** The Model's context window, for the Context figure (src/compaction.ts). */
   contextWindow(): number | undefined {
     return this.#options.models.getModel(this.#options.model.provider, this.#options.model.modelId)?.contextWindow;
