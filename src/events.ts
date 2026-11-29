@@ -18,6 +18,8 @@
 
 import type { ConversationView, EntryRecord } from "@earendil-works/pi-durable";
 
+import { pendingQuestion, QUESTION_TOOL_NAME, questionDetails } from "./questions.ts";
+
 type Block = { type: string; text?: string; thinking?: string; id?: string; name?: string; arguments?: unknown };
 type Message = { role: string; content?: Block[] | string; stopReason?: string };
 type Slot = { callId: string; name: string; status: string; output?: string };
@@ -28,7 +30,10 @@ type Live = {
   runFailure?: { taskId: unknown; reason: string; detail?: string };
 };
 
-export type ShellFrame = { type: "event"; event: Record<string, unknown> } | { type: "error"; message: string };
+export type ShellFrame =
+  | { type: "event"; event: Record<string, unknown> }
+  | { type: "error"; message: string }
+  | { type: "question"; question: ReturnType<typeof pendingQuestion> };
 
 export class EventTranslator {
   #running = false;
@@ -38,6 +43,7 @@ export class EventTranslator {
   #toolsStarted = new Set<string>();
   #toolOutput = new Map<string, string>();
   #failure: unknown;
+  #asked = new Set<string>();
 
   /**
    * @param known entries the client already has (its history snapshot), which
@@ -79,6 +85,17 @@ export class EventTranslator {
     // Tools as they start and as their output grows. Their arguments are in the
     // assistant entry that asked for them, committed before any of them runs.
     for (const slot of live.tools ?? []) {
+      // A Question is a card, not a tool card (v1's renderer ignores its start
+      // and update). It is announced when its call parks — which is also how a
+      // device that attaches later, or after a restart, is shown it: the parked
+      // call is committed state, so the first view has it.
+      if (slot.name === QUESTION_TOOL_NAME) {
+        if (slot.status === "sleeping" && !this.#asked.has(slot.callId)) {
+          this.#asked.add(slot.callId);
+          frames.push({ type: "question", question: pendingQuestion(slot.callId, argumentsOf(view.entries, slot.callId)) });
+        }
+        continue;
+      }
       if ((slot.status === "running" || slot.status === "done") && !this.#toolsStarted.has(slot.callId)) {
         this.#toolsStarted.add(slot.callId);
         event({ type: "tool_execution_start", toolCallId: slot.callId, toolName: slot.name, args: argumentsOf(view.entries, slot.callId) });
@@ -110,11 +127,15 @@ export class EventTranslator {
           this.#painted = new Map();
         }
         if (entry.kind === "pi.tool-result" && message.role === "toolResult") {
+          const isQuestion = message.toolName === QUESTION_TOOL_NAME;
+          const details = isQuestion
+            ? questionDetails(message.toolCallId as string, argumentsOf(view.entries, message.toolCallId as string), message as { details?: unknown })
+            : message.details;
           event({
             type: "tool_execution_end",
             toolCallId: message.toolCallId,
             toolName: message.toolName,
-            result: { content: message.content, details: message.details },
+            result: { content: message.content, details },
             isError: Boolean(message.isError),
           });
         }

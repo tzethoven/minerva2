@@ -30,7 +30,8 @@ goes through it is inside — the shape `docs/adr/0003` needs for a contained `b
 - [x] A refusal names where the path resolved to and where the agent may go instead.
 - [x] A Space contributes nothing to a Conversation but its Space Brief: a Space with
       `.pi/extensions/`, `.pi/SYSTEM.md`, `.pi/settings.json` and `.agents/skills/` gets exactly the
-      sections `space` and `space_brief` and the tools `read`, `write`, `edit`, `bash`, `web_fetch`,
+      sections `space` and `space_brief` and the tools `read`, `write`, `edit`, `bash`, `web_fetch`
+      (and, since 0004, `ask_user_question`),
       and the extension never runs. (No `MODULE.md` yet: Modules are not in v2.)
 - [x] Loopback, the tailnet and RFC1918 are refused by `web_fetch` on every redirect hop — v1's
       `test/web.test.js`, copied with only its last block changed, plus a Turn-level check that the

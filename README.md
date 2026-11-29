@@ -5,10 +5,11 @@ Minerva rebuilt on [Pi Durable](https://earendil.com/posts/pi-durable/). It is a
 moving from one to the other is a deploy change rather than a migration
 ([docs/adr/0001](./docs/adr/0001-minerva-2-is-a-separate-project-on-pi-durable.md)).
 
-**Built so far**: docs/issues/0001–0003 — Conversations on Pi Durable over
+**Built so far**: docs/issues/0001–0004 — Conversations on Pi Durable over
 SQLite, which survive `kill -9` mid-Turn, served to v1's own Shell over v1's
 routes and socket, with v1's fence (now the Execution Environment) and
-`web_fetch` / `web_search`. Memory, Modules, Questions, Revert and Attachments are not in
+`web_fetch` / `web_search`, and Questions that are still asked after a restart
+(0004). Memory, Modules, Revert and Attachments are not in
 yet; `docs/issues/0002` lists exactly what answers "not in Minerva 2 yet".
 
 ```bash

@@ -26,6 +26,7 @@ import { type WebSocket, WebSocketServer } from "ws";
 import { EventTranslator } from "./events.ts";
 import type { Minerva } from "./minerva.ts";
 import { explainEmpty, listSpaces, type Space, spaceIn } from "./spaces.ts";
+import { toQuestionAnswer } from "./questions.ts";
 import { toV1Entries } from "./v1-shapes.ts";
 
 export interface ServerOptions {
@@ -217,7 +218,12 @@ export function createMinervaServer(options: ServerOptions): MinervaServer {
     if (socket.readyState === socket.OPEN) socket.send(JSON.stringify(message));
   }
 
-  type ClientMessage = { type?: string; text?: string };
+  type ClientMessage = {
+    type?: string;
+    text?: string;
+    toolCallId?: string;
+    answer?: { kind?: string; index?: number; text?: string };
+  };
 
   /**
    * One socket on one Conversation: a history snapshot, `ready`, then the live
@@ -303,7 +309,17 @@ export function createMinervaServer(options: ServerOptions): MinervaServer {
         case "abort":
           void conversation.abort(context).catch(fail);
           break;
-        case "answer":
+        case "answer": {
+          // An answer for a Question no longer asked is ignored, as in v1: a
+          // second device answering after the first one won is normal.
+          const answer = toQuestionAnswer(message.answer);
+          if (!message.toolCallId || !answer) {
+            send(socket, { type: "error", message: "Malformed answer" });
+            break;
+          }
+          void minerva.answerQuestion(target, conversation, message.toolCallId, answer, context).catch(fail);
+          break;
+        }
         case "revert":
         case "compact":
           send(socket, { type: "error", message: `"${message.type}" is not in Minerva 2 yet.` });

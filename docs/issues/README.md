@@ -11,7 +11,7 @@ person in the loop for a judgement no test can make, or a command only the owner
 | [0001](./0001-a-conversation-survives-a-kill-mid-turn.md) | A Conversation survives a kill mid-Turn | AFK | — | done |
 | [0002](./0002-v1s-frontend-talks-to-v2.md) | v1's frontend talks to v2 | AFK | 0001 | done |
 | [0003](./0003-the-fence-is-the-execution-environment.md) | The fence is the Execution Environment | AFK | 0001 | done |
-| [0004](./0004-a-question-survives-a-restart.md) | A Question survives a restart | AFK | 0002 | open |
+| [0004](./0004-a-question-survives-a-restart.md) | A Question survives a restart | AFK | 0002 | done |
 | [0005](./0005-import-v1s-conversations.md) | Import v1's Conversations | AFK | 0002 | open |
 | [0006](./0006-run-v2-beside-v1.md) | Run v2 beside v1 on a copy of the Spaces | HITL | 0002, 0003 | open |
 

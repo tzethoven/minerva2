@@ -33,6 +33,7 @@ import { SpaceTools, spaceBrief } from "./extensions.ts";
 import type { EnvironmentFor, SpaceFilesFor, StoreFor } from "./seams.ts";
 import type { Space } from "./spaces.ts";
 import { textOf, type V1ConversationRow } from "./v1-shapes.ts";
+import { Answered, ANSWER_KEY, type QuestionAnswer, Questions, QUESTION_TOOL_NAME } from "./questions.ts";
 import { webTools } from "./web.ts";
 
 export interface MinervaOptions {
@@ -91,6 +92,7 @@ export class Minerva {
     registry.install(spaceBrief(space, filesFor(space)));
     registry.install(SpaceTools);
     registry.install(webTools(serperApiKey));
+    registry.install(Questions);
     for (const extension of extensions ?? []) registry.install(extension);
     const harness = await Harness.open(
       await storeFor(space, context),
@@ -211,6 +213,36 @@ export class Minerva {
     const submission = await conversation.submit({ type: "input", content: text, requestId }, context);
     const settled = await submission.wait(context);
     return { submissionId: submission.id, settled, answer: await answerText(conversation, settled, context) };
+  }
+
+  /**
+   * Answer the Question a Conversation is waiting on (docs/issues/0004).
+   *
+   * The Question is found in the Conversation's committed `pi.live`, where its
+   * parked call is — by the tool call's id, which is what a device answers by —
+   * and the answer is delivered as a signal to that call's task. Nothing here
+   * holds the Question: it is in the Store, so this works the same an hour and a
+   * restart after it was asked.
+   *
+   * `"duplicate"` is the second of two devices answering at once, and loses;
+   * `"closed"` and `"not_found"` are an answer to a Question that is no longer
+   * asked. None of them is the owner's mistake, so none is an error.
+   */
+  async answerQuestion(
+    space: Space,
+    conversation: Conversation,
+    toolCallId: string,
+    answer: QuestionAnswer,
+    context: Context,
+  ): Promise<"delivered" | "duplicate" | "closed" | "not_found" | "invalid"> {
+    const watch = await conversation.watch(context, { min: 1, max: 1 });
+    const live = watch.value.docs["pi.live"] as { tools?: { callId: string; name: string; taskId?: number }[] } | undefined;
+    await watch.stop();
+    const slot = live?.tools?.find((t) => t.callId === toolCallId && t.name === QUESTION_TOOL_NAME);
+    if (slot?.taskId === undefined) return "not_found";
+    const harness = await this.harness(space, context);
+    const value = answer.kind === "option" ? { kind: answer.kind, index: answer.index } : answer.kind === "text" ? { kind: answer.kind, text: answer.text } : { kind: answer.kind };
+    return harness.signal(slot.taskId as never, Answered, ANSWER_KEY, value, context);
   }
 
   async close(context: Context): Promise<void> {

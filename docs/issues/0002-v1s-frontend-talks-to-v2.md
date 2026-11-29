@@ -47,7 +47,7 @@ Answered **501 with a sentence** ("… is not in Minerva 2 yet."), from one list
 | `POST …/attachments` | Attachments |
 | `GET …/memory/file` | Memory |
 | `…/modules/:module/*` (assets, state, Errand, fetch) | Modules, Errands |
-| socket `answer` | 0004 |
+| ~~socket `answer`~~ | done in 0004 |
 | socket `revert` | Revert as a fork |
 | socket `compact` | Compaction |
 

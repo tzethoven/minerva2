@@ -300,7 +300,7 @@ describe("a Space contributes instructions, never code", () => {
     }
     assert.deepEqual(Object.keys(seen.sections).sort(), ["space", "space_brief"]);
     assert.doesNotMatch(JSON.stringify(seen.sections), /not Minerva|evil/);
-    assert.deepEqual(seen.tools.sort(), ["bash", "edit", "read", "web_fetch", "write"]);
+    assert.deepEqual(seen.tools.sort(), ["ask_user_question", "bash", "edit", "read", "web_fetch", "write"]);
     assert.equal(existsSync(join(home, "planted-by-extension")), false);
   });
 });

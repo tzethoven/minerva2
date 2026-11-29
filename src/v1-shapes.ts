@@ -11,6 +11,8 @@
 
 import type { EntryRecord } from "@earendil-works/pi-durable";
 
+import { QUESTION_TOOL_NAME, questionDetails } from "./questions.ts";
+
 /** One entry of a v1 history snapshot. */
 export type V1Entry =
   | { type: "message"; id: string; timestamp?: number; message: unknown }
@@ -25,6 +27,9 @@ export type V1Entry =
  */
 export function toV1Entries(entries: readonly EntryRecord[]): V1Entry[] {
   const out: V1Entry[] = [];
+  // A Question's result is drawn from its `details`, and a stopped Question has
+  // none (`questionDetails`), which needs the arguments it was asked with.
+  const args = new Map<string, unknown>();
   for (const entry of entries) {
     const id = String(entry.id);
     if (entry.kind === "pi.compaction") {
@@ -34,7 +39,14 @@ export function toV1Entries(entries: readonly EntryRecord[]): V1Entry[] {
     if (entry.kind !== "pi.user" && entry.kind !== "pi.assistant" && entry.kind !== "pi.tool-result") continue;
     for (const message of entry.model ?? []) {
       if (message.role === "system") continue;
-      out.push({ type: "message", id, timestamp: (message as { timestamp?: number }).timestamp, message });
+      if (message.role === "assistant") {
+        for (const block of message.content) if (block.type === "toolCall") args.set(block.id, block.arguments);
+      }
+      const drawn =
+        message.role === "toolResult" && message.toolName === QUESTION_TOOL_NAME
+          ? { ...message, details: questionDetails(message.toolCallId, args.get(message.toolCallId), message) }
+          : message;
+      out.push({ type: "message", id, timestamp: (message as { timestamp?: number }).timestamp, message: drawn });
     }
   }
   return out;
