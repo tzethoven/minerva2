@@ -10,6 +10,7 @@ import { type CSSProperties, useCallback, useEffect, useState } from "react";
 import { FileView, MemoryList } from "./Files.tsx";
 import { Appearance } from "./Appearance.tsx";
 import { Resizer, usePaneWidths } from "./Resizer.tsx";
+import { ConversationRow } from "./RowMenu.tsx";
 import { ModulePane, useModules } from "./Modules.tsx";
 import { api, type ContextFigure, requestId, SocketContext, useMinervaRuntime } from "./runtime.tsx";
 import type { Live } from "./convert.ts";
@@ -123,9 +124,9 @@ export function App() {
   }, [loadRows, live?.run]);
 
   const current = [...rows, ...archivedRows].find((r) => r.members.includes(conversation ?? -1));
-  const change = async (body: { title?: string; archived?: boolean }) => {
-    if (!current) return;
-    const response = await fetch(api(space, `conversations/${current.id}`), { method: "PATCH", body: JSON.stringify(body) });
+  const change = async (body: { title?: string; archived?: boolean }, id = current?.id) => {
+    if (id === undefined) return;
+    const response = await fetch(api(space, `conversations/${id}`), { method: "PATCH", body: JSON.stringify(body) });
     if (!response.ok) setStray((await response.json().catch(() => ({}))).error ?? `Saving failed (${response.status})`);
     loadRows();
     return response.ok;
@@ -199,20 +200,25 @@ export function App() {
             )}
             <nav className="rows" hidden={hits !== undefined}>
               {rows.map((row) => (
-                <button
+                <ConversationRow
                   key={row.id}
-                  className={`row ${row.members.includes(conversation ?? -1) ? "on" : ""}`}
-                  onClick={() => {
+                  title={row.title ?? row.firstMessage}
+                  archived={false}
+                  on={row.members.includes(conversation ?? -1)}
+                  onOpen={() => {
                     set({ c: String(row.open), m: undefined });
                     setPane("thread");
                   }}
+                  onRename={(title) => change({ title }, row.id)}
+                  onArchive={async () => {
+                    if ((await change({ archived: true }, row.id)) && row.members.includes(conversation ?? -1)) set({ c: undefined });
+                  }}
                 >
-                  <span className="row-title">{row.title ?? row.firstMessage}</span>
                   <span className="row-meta">
                     {row.modified ? new Date(row.modified).toLocaleDateString() : ""}
                     {row.branches > 1 ? ` · ${row.branches} branches` : ""}
                   </span>
-                </button>
+                </ConversationRow>
               ))}
             </nav>
             {archivedRows.length > 0 && (
@@ -222,16 +228,18 @@ export function App() {
                 </button>
                 {showArchived &&
                   archivedRows.map((row) => (
-                    <button
+                    <ConversationRow
                       key={row.id}
-                      className={`row archived ${row.members.includes(conversation ?? -1) ? "on" : ""}`}
-                      onClick={() => {
+                      title={row.title ?? row.firstMessage}
+                      archived
+                      on={row.members.includes(conversation ?? -1)}
+                      onOpen={() => {
                         set({ c: String(row.open) });
                         setPane("thread");
                       }}
-                    >
-                      <span className="row-title">{row.title ?? row.firstMessage}</span>
-                    </button>
+                      onRename={(title) => change({ title }, row.id)}
+                      onArchive={() => void change({ archived: false }, row.id)}
+                    />
                   ))}
               </>
             )}
