@@ -67,9 +67,14 @@ for (const row of spaces) {
   }
 }
 await minerva.close(context);
+if (imported === 0 && already === 0 && failed === 0 && spaces.length > 0) {
+  // Zero of everything reads like success, and is what an empty copy looks like.
+  console.log(`[import] found no v1 sessions: no *.jsonl in ${spaces.map((s) => `${s.name}/.sessions`).join(", ")} under ${root}.`);
+  process.exitCode = 1;
+}
 console.log(
   imported === 0 && already > 0
     ? `[import] nothing to import: all ${already} sessions were imported before.`
     : `[import] ${imported} imported, ${already} imported before, ${failed} could not be read.`,
 );
-process.exitCode = failed > 0 ? 1 : 0;
+if (failed > 0) process.exitCode = 1;

@@ -68,7 +68,14 @@ V1_SPACES=$(grep -E '^MINERVA_SPACES_ROOT=' "$V1ENV" | cut -d= -f2- | tr -d '"')
 V2_SPACES=$(grep -E '^MINERVA2_SPACES_ROOT=' "$V2ENV" | cut -d= -f2- | tr -d '"')
 
 du -sh "$V1_SPACES"/*/.sessions
-rsync -a --include '*/' --include '.sessions/**' --exclude '*' "$V1_SPACES"/ "$V2_SPACES"/
+# Plain cp, not rsync: macOS ships openrsync, whose filter rules created the
+# .sessions/ folders and copied none of the files in them (found on the first run).
+for s in "$V1_SPACES"/*/; do
+  name=$(basename "$s")
+  [ -d "$s.sessions" ] && [ -d "$V2_SPACES/$name" ] && mkdir -p "$V2_SPACES/$name/.sessions" \
+    && cp -R "$s.sessions/" "$V2_SPACES/$name/.sessions/"
+done
+du -sh "$V2_SPACES"/*/.sessions
 
 cd ~/Documents/code/personal-projects/minerva2
 git push origin main
