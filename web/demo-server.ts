@@ -76,7 +76,7 @@ const minerva = new Minerva({
   environmentFor: fencedEnvironmentFor(root),
   filesFor: localSpaceFiles,
 });
-const { server, stop } = createMinervaServer({ minerva, spacesRoot: root });
+const { server, stop } = createMinervaServer({ minerva, spacesRoot: root, nextAtRoot: true });
 const port = Number(process.env.PORT) || 7375;
 server.listen(port, "0.0.0.0", () => console.log(`[demo] http://devbox:${port}/next/ — Spaces in ${root}`));
 for (const signal of ["SIGTERM", "SIGINT"]) process.on(signal, () => void stop().then(() => minerva.close(context)).finally(() => process.exit(0)));

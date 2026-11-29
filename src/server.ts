@@ -39,6 +39,8 @@ export interface ServerOptions {
   staticRoot?: string;
   /** The spike's built frontend (`web/dist`), served under `/next/`. */
   nextRoot?: string;
+  /** Send `/` to `/next/` instead of v1's Shell: the demo, which has only the new UI to show. */
+  nextAtRoot?: boolean;
   log?: (line: string) => void;
 }
 
@@ -93,6 +95,10 @@ export function createMinervaServer(options: ServerOptions): MinervaServer {
   const space = (name: string): Space => spaceIn(spacesRoot, name);
 
   async function serveStatic(res: ServerResponse, pathname: string): Promise<void> {
+    if (options.nextAtRoot && pathname === "/") {
+      res.writeHead(302, { location: "/next/" }).end();
+      return;
+    }
     if (pathname === "/next" || pathname.startsWith("/next/")) {
       // A single-page app: anything that is not a built file is its index.
       const wanted = normalize(pathname.slice("/next".length) || "/").replace(/^(\.\.[/\\])+/, "");

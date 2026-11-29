@@ -126,7 +126,7 @@ export function App() {
             )}
             <div className="side-head">Files</div>
             <FileTree space={space} open={file} onOpen={openFile} refresh={refresh} />
-            <a className="legacy" href="/">Back to v1's Shell</a>
+            <a className="legacy" href="/index.html?legacy=1">v1's Shell (no Attachments in v2)</a>
           </aside>
           <main className="main">
             <header className="top">
