@@ -2,7 +2,7 @@
 
 **Type**: AFK
 
-**Status**: done in the Devbox; trying it on the Host's copy is below
+**Status**: done
 
 ## Why
 
@@ -28,8 +28,9 @@ create twice.
       owner sees in v1. *In the Devbox, against a v1 session written by hand in pi's documented
       format*, shaped like what v1 leaves: a system message, an answered Question, a Revert's
       abandoned branch, a Title, a Compaction, a Turn after it. It lists with its Title and draws
-      as v1 drew it, the answered Question as its card and without the abandoned branch. **Not yet
-      against the owner's real sessions** — that is the Host step below.
+      as v1 drew it, the answered Question as its card and without the abandoned branch. **And on the
+      Host**, against the owner's real sessions in a copy of all nine Spaces (about 23 MB of
+      `.sessions/`): imported, and the Conversations show in v2.
 - [x] v1's `.sessions/` are byte-identical before and after.
 - [x] A second run imports nothing and says so.
 - [x] A session it cannot read is reported by path and skipped, not fatal — and the command exits 1,
@@ -54,6 +55,9 @@ Beyond the criteria:
   from it. Writing a Title from v2 is still to come; the importer is the first writer.
 - **No credential is needed to import**: nothing asks a Model anything. The Model is only recorded
   as what an imported Conversation runs on from now on.
+- **The first Host run found nothing and said `0 imported`**, which read like success: macOS's
+  `openrsync` had created every `.sessions/` and copied none of the files in them. The runbook now
+  copies with `cp`, and the importer says which folders it found empty and exits 1.
 - **Only one writer per Store**, so the import runs with the server stopped — `docker compose run`
   in the server's place, below. Nothing enforces this; a lock file is cheap if it ever bites.
 
