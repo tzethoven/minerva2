@@ -263,7 +263,6 @@ export function App() {
             )}
             </div>
             <div className="side-bottom">
-            <MemoryList space={space} open={file} onOpen={openFile} changes={refresh + committed} />
             {modules.length > 0 && (
               <div className="modules">
                 <div className="side-head">Modules</div>
@@ -274,6 +273,7 @@ export function App() {
                 ))}
               </div>
             )}
+            <MemoryList space={space} open={file} onOpen={openFile} changes={refresh + committed} />
             </div>
             <div className="side-foot">
               <button className="act" onClick={() => setAppearance(true)}>Appearance</button>

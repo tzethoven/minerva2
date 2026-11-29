@@ -11,14 +11,14 @@ await page.waitForSelector(".tree.memory");
 
 const heads = await page.locator(".side-head").allInnerTexts();
 const at = (t) => heads.findIndex((h) => h.toUpperCase().includes(t));
-check(at("MEMORY") >= 0 && at("MEMORY") < at("MODULES"), `Memory comes before Modules: ${JSON.stringify(heads)}`);
+check(at("MODULES") >= 0 && at("MODULES") < at("FILES") && at("FILES") < at("MEMORY"), `Modules, then Files, then Memory: ${JSON.stringify(heads)}`);
 check((await page.locator(".tree.memory .tree-row").first().innerText()).startsWith("Space Brief"), "the Space Brief is first, and named");
 check((await page.locator(".tree.memory .tree-row:has-text('modules')").count()) === 0, "a Module's files are not Memory");
 check((await page.locator(".tree.memory .tree-row:has-text('attachments')").count()) === 0, "Attachments are apart from Memory");
-const folded = page.locator(".side-head.toggle:has-text('Attachments')");
+const folded = page.locator(".side-head.toggle:has-text('Files')");
 if (await folded.count()) {
   await folded.click();
-  check((await page.locator(".tree.attachments .tree-row").count()) > 0, "and listed under Attachments when unfolded");
+  check((await page.locator(".tree.attachments .tree-row").count()) > 0, "and listed under Files when unfolded");
 }
 
 // The viewer follows a write made mid-Turn.

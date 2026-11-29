@@ -70,10 +70,9 @@ function treeOf(files: MemoryFile[], strip = ""): TreeNode[] {
 }
 
 /**
- * Memory, then Attachments, by v1's rule for what counts as Memory (`src/v1/memory.ts`), read
+ * Files (the Attachments, what the owner gave Minerva, folded away), then Memory, by v1's rule for what counts as Memory (`src/v1/memory.ts`), read
  * at the route a Module's `api.memory.list()` reads: every file in the Space except under a
- * dot-directory and `modules/`. The Space Brief is first and named. Attachments are what the
- * owner gave Minerva, so they are listed apart, folded away.
+ * dot-directory and `modules/`. The Space Brief is first and named.
  */
 export function MemoryList({ space, open, onOpen, changes }: { space: string; open?: string; onOpen: (p: string) => void; changes: number }) {
   const [files, setFiles] = useState<MemoryFile[] | undefined>();
@@ -90,6 +89,20 @@ export function MemoryList({ space, open, onOpen, changes }: { space: string; op
   const attachments = files.filter((f) => f.attachment);
   return (
     <>
+      {attachments.length > 0 && (
+        <>
+          <button className="side-head toggle" onClick={() => setAttachmentsOpen(!attachmentsOpen)}>
+            {attachmentsOpen ? "▾" : "▸"} Files ({attachments.length})
+          </button>
+          {attachmentsOpen && (
+            <div className="tree attachments">
+              {treeOf(attachments, "attachments/").map((node) => (
+                <Branch key={node.path} node={node} depth={0} open={open} onOpen={onOpen} />
+              ))}
+            </div>
+          )}
+        </>
+      )}
       <div className="side-head">Memory</div>
       <div className="tree memory">
         {brief && (
@@ -102,20 +115,6 @@ export function MemoryList({ space, open, onOpen, changes }: { space: string; op
         ))}
         {!brief && memory.length === 0 && <div className="tree-note empty">Nothing remembered yet.</div>}
       </div>
-      {attachments.length > 0 && (
-        <>
-          <button className="side-head toggle" onClick={() => setAttachmentsOpen(!attachmentsOpen)}>
-            {attachmentsOpen ? "▾" : "▸"} Attachments ({attachments.length})
-          </button>
-          {attachmentsOpen && (
-            <div className="tree attachments">
-              {treeOf(attachments, "attachments/").map((node) => (
-                <Branch key={node.path} node={node} depth={0} open={open} onOpen={onOpen} />
-              ))}
-            </div>
-          )}
-        </>
-      )}
     </>
   );
 }
