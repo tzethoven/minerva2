@@ -31,6 +31,7 @@ import {
 
 import { SpaceTools, spaceBrief } from "./extensions.ts";
 import type { EnvironmentFor, SpaceFilesFor, StoreFor } from "./seams.ts";
+import { ConversationInfo } from "./docs.ts";
 import type { Space } from "./spaces.ts";
 import { textOf, type V1ConversationRow } from "./v1-shapes.ts";
 import { Answered, ANSWER_KEY, type QuestionAnswer, Questions, QUESTION_TOOL_NAME } from "./questions.ts";
@@ -159,8 +160,10 @@ export class Minerva {
       const stamps = messages.map((m) => (m as { timestamp?: number }).timestamp).filter((t): t is number => typeof t === "number");
       const created = stamps.length ? Math.min(...stamps) : undefined;
       const newest = stamps.length ? Math.max(...stamps) : 0;
+      const info = await harness.snapshot(ConversationInfo, record.id, context);
       rows.push({
         path: String(record.id),
+        name: info?.title,
         firstMessage: textOf(firstUser),
         created: created === undefined ? undefined : new Date(created).toISOString(),
         modified: newest ? new Date(newest).toISOString() : undefined,
