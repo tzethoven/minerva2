@@ -23,9 +23,13 @@ In rough order, once the six above are in. Each becomes an issue when it is next
 - **Modules**, `MODULE.md` as a system prompt section rebuilt every request rather than a session
   rebuilt on settle (v1 `docs/adr/0018`).
 - **Revert as a fork**, and Compaction running in the background.
-- **Jobs**: a reminder in a Conversation, with a Clef decision on whether it is worth interrupting
-  the owner for. The first thing v1 cannot do at all.
 - **Model tiers** (`docs/adr/0003`), including an Ollama provider on macbook-new.
-- **Clairic for extraction-shaped Errands**: typed fields with confidence, photos and scans.
 - **The Switch**: stop v1, import, point v2 at the real Spaces root.
 - **A cloud Deploy**, a VM on the tailnet first.
+
+## Parked
+
+- **Jobs** (scheduled and unattended runs). The owner has no use for them for now. Pi Durable makes
+  them cheap if that changes, so nothing here is built to exclude them.
+- **Clef and Clairic.** The use cases proposed so far were forced; they wait for a proper
+  brainstorm rather than a slice.

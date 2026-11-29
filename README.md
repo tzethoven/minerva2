@@ -37,8 +37,8 @@ call, so v2 is aimed at what v1 lists as not built or deliberately accepted:
   closed as unanswered.
 - **Reconnecting mid-answer shows the half-written message**, and any device
   can steer or queue.
-- **Scheduled and unattended runs**: timers that survive restarts, so
-  reminders, digests and Modules that refresh themselves become possible.
+- ~~Scheduled and unattended runs~~ — possible on Pi Durable, parked: not
+  wanted for now (`docs/issues/README.md`).
 - **Sub-conversations** with their own Model, tools and working directory:
   Errands, parallel research, and work in another Space under that Space's
   fence.
