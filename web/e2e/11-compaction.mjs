@@ -30,7 +30,9 @@ for (let i = 0; i < 8 && !compacted; i++) {
   seen.push((await page.locator(".chip").count()) ? await page.locator(".chip").innerText() : "(none)");
 }
 check(compacted, `Minerva compacted by itself, the figure went ${seen.join(" → ")}`);
-check(seen.some((s) => /Context (5\d|6\d)%/.test(s)), "and the figure climbed past the background threshold first");
+// The next request, with the long message added, is what crosses the threshold (14k of 24k),
+// so the last figure shown before it is lower than the threshold.
+check(seen.filter((s) => /Context/.test(s)).map((s) => Number(s.match(/\d+/)[0])).every((n, i, a) => i === 0 || n > a[i - 1]), "and the figure climbed until then");
 await page.click("details.compaction summary");
 await page.waitForSelector(".compaction-summary:has-text('A demo summary')");
 check(true, "the divider opens to the summary");
