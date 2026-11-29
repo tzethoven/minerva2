@@ -2,7 +2,7 @@
 
 **Type**: AFK
 
-**Status**: open
+**Status**: done
 
 ## Why
 
@@ -21,11 +21,27 @@ whole evening of "nothing happens" went unnoticed (0007, `crypto.randomUUID()`).
 
 ## Acceptance criteria
 
-- [ ] `docker restart` mid-answer: the Shell reconnects by itself and the answer carries on
-      drawing, on two devices.
-- [ ] A message sent while the server is down is sent once the server is back, and answered once.
-- [ ] A refused Attachment, a server `error` and a thrown handler each show a sentence.
-- [ ] The e2e covers a restart and runs as `http://devbox` (`web/e2e/5-over-the-tailnet.mjs`).
+- [x] A restart mid-answer (SIGKILL in the e2e): the Shell reconnects by itself and the answer
+      finishes, on a laptop and a phone, as one answer.
+- [x] A message sent while the server is down is sent once the server is back, and answered once.
+- [x] A too-big Attachment, an upload the server refuses, a server `error` frame, a failing
+      handler and any unhandled error each show a sentence.
+- [x] The e2e covers both restarts and runs as `http://devbox`
+      (`web/e2e/6-restart-and-failures.mjs`, which runs its own server).
+
+## What building it found
+
+- **Messages are acknowledged.** `/ws2` answers each input with `accepted` once it is committed.
+  The browser keeps every unacknowledged input and sends it again on each reconnect, under its
+  request id. Pi Durable answers a repeated request id with the same submission, so a message
+  is never lost and never sent twice (`test/v2-api.test.ts`). Edits and regenerates are not
+  resent, because a fork is not idempotent: one sent into a dead socket is lost, and says so.
+- **The family is read again on every reconnect.** The first view after reconnecting only holds
+  the newest window, and the restart may have committed more than that.
+- **A phone back from the background** reconnects straight away, on `visibilitychange` and
+  `online`, instead of waiting for the backoff.
+- The "can't reach Minerva" bar shows only after a connection has failed, so every open doesn't
+  flash "Connecting…".
 
 ## Blocked by
 

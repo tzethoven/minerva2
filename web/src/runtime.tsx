@@ -34,13 +34,27 @@ function merge(entries: Entry[], window: Entry[]): Entry[] {
   return [...byId.values()].sort((a, b) => a.id - b.id);
 }
 
-function attachmentAdapter(space: string): AttachmentAdapter {
+/** The server's cap (`MAX_ATTACHMENT_BYTES` in src/v2-api.ts), checked first so a big file fails at once. */
+const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+
+function attachmentAdapter(space: string, onError: (message: string) => void): AttachmentAdapter {
+  const refuse = (message: string): never => {
+    onError(message);
+    throw new Error(message);
+  };
   return {
     accept: "*",
     async add({ file }): Promise<PendingAttachment> {
-      const response = await fetch(api(space, `attachments?name=${encodeURIComponent(file.name || "pasted.png")}`), { method: "POST", body: file });
-      const body = await response.json();
-      if (!response.ok) throw new Error(body.error ?? "Upload failed");
+      const name = file.name || "pasted.png";
+      if (file.size > MAX_ATTACHMENT_BYTES) refuse(`${name} is ${(file.size / 1048576).toFixed(1)} MB; an Attachment can be at most 10 MB.`);
+      let response: Response;
+      try {
+        response = await fetch(api(space, `attachments?name=${encodeURIComponent(name)}`), { method: "POST", body: file });
+      } catch {
+        return refuse(`${name} was not uploaded: Minerva could not be reached.`);
+      }
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) refuse(`${name} was not uploaded: ${body.error ?? `the server answered ${response.status}`}.`);
       return {
         id: body.path,
         type: file.type.startsWith("image/") ? "image" : "document",
@@ -70,13 +84,28 @@ const requestId = () =>
 const textOf = (message: AppendMessage) =>
   message.content.flatMap((p) => (p.type === "text" ? [p.text] : [])).join("\n");
 
+export type Connection = "connecting" | "open" | "offline";
+
+/** Reconnect delays: quick at first, for a restart, then every few seconds. */
+const BACKOFF = [250, 500, 1000, 2000, 4000, 5000];
+
 export function useMinervaRuntime(space: string, conversation: number | undefined, onOpened: (id: number) => void) {
   const [members, setMembers] = useState<Member[]>([]);
   const [active, setActive] = useState<number | undefined>(conversation);
   const [live, setLive] = useState<Live | undefined>();
   const [error, setError] = useState<string | undefined>();
+  const [connection, setConnection] = useState<Connection>("connecting");
   const socketRef = useRef<WebSocket | null>(null);
+  /** Waiting for a socket: anything sent while there is none. Sent once, on the next open. */
   const pending = useRef<Record<string, unknown>[]>([]);
+  /**
+   * Inputs sent but not yet acknowledged (`accepted`), by request id. Sent again on every
+   * reconnect until they are: the server answers a repeated request id with the same
+   * submission, so a message is never lost to a restart and never asked twice.
+   */
+  const unconfirmed = useRef(new Map<string, Record<string, unknown>>());
+  const onOpenedRef = useRef(onOpened);
+  onOpenedRef.current = onOpened;
 
   useEffect(() => setActive(conversation), [space, conversation]);
 
@@ -93,47 +122,101 @@ export function useMinervaRuntime(space: string, conversation: number | undefine
     setMembers((current) => (active && current.some((m) => m.id === active) ? current : []));
     setLive(undefined);
     if (!space) return;
-    if (active) void loadFamily(active);
-    const params = new URLSearchParams({ space, ...(active ? { conversation: String(active) } : {}) });
-    const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws2?${params}`);
-    socketRef.current = ws;
-    let id = active;
-    ws.onopen = () => {
-      for (const message of pending.current.splice(0)) ws.send(JSON.stringify(message));
+    let disposed = false;
+    let attempt = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const connect = () => {
+      setConnection("connecting");
+      const params = new URLSearchParams({ space, ...(active ? { conversation: String(active) } : {}) });
+      const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws2?${params}`);
+      socketRef.current = ws;
+      ws.onopen = () => {
+        attempt = 0;
+        setConnection("open");
+        // What happened while away is in the Store: read the family again, whole.
+        if (active) void loadFamily(active).catch(() => {});
+        for (const message of unconfirmed.current.values()) ws.send(JSON.stringify(message));
+        for (const message of pending.current.splice(0)) {
+          if (message.type === "input" || message.type === "steer") {
+            if (unconfirmed.current.has(message.requestId as string)) continue;
+            unconfirmed.current.set(message.requestId as string, message);
+          }
+          ws.send(JSON.stringify(message));
+        }
+      };
+      ws.onmessage = (event) => {
+        const frame = JSON.parse(event.data);
+        if (frame.type === "ready") {
+          if (!active) onOpenedRef.current(frame.conversation);
+        } else if (frame.type === "view") {
+          setLive(frame.live);
+          setMembers((current) => {
+            const known = current.find((m) => m.id === frame.conversation);
+            if (!known) return [...current, { id: frame.conversation, entries: frame.entries, running: Boolean(frame.live.run) }];
+            return current.map((m) => (m.id === frame.conversation ? { ...m, entries: merge(m.entries, frame.entries) } : m));
+          });
+        } else if (frame.type === "accepted") {
+          unconfirmed.current.delete(frame.requestId);
+        } else if (frame.type === "forked") {
+          onOpenedRef.current(frame.conversation);
+        } else if (frame.type === "error") {
+          if (frame.requestId) unconfirmed.current.delete(frame.requestId);
+          setError(frame.message);
+        }
+      };
+      ws.onclose = () => {
+        if (socketRef.current === ws) socketRef.current = null;
+        if (disposed) return;
+        setConnection("offline");
+        timer = setTimeout(connect, BACKOFF[Math.min(attempt++, BACKOFF.length - 1)]);
+      };
     };
-    ws.onmessage = (event) => {
-      const frame = JSON.parse(event.data);
-      if (frame.type === "ready") {
-        id = frame.conversation;
-        if (!active) onOpened(frame.conversation);
-      } else if (frame.type === "view") {
-        setLive(frame.live);
-        setMembers((current) => {
-          const known = current.find((m) => m.id === frame.conversation);
-          if (!known) return [...current, { id: frame.conversation, entries: frame.entries, running: Boolean(frame.live.run) }];
-          return current.map((m) => (m.id === frame.conversation ? { ...m, entries: merge(m.entries, frame.entries) } : m));
-        });
-      } else if (frame.type === "forked") {
-        onOpened(frame.conversation);
-      } else if (frame.type === "error") setError(frame.message);
+    connect();
+    // Back from the background, a phone's socket is often dead without having said so.
+    const wake = () => {
+      if (document.visibilityState !== "visible" || disposed) return;
+      if (!socketRef.current) {
+        clearTimeout(timer);
+        attempt = 0;
+        connect();
+      }
     };
-    ws.onclose = () => {
-      if (socketRef.current === ws) socketRef.current = null;
+    document.addEventListener("visibilitychange", wake);
+    addEventListener("online", wake);
+    return () => {
+      disposed = true;
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", wake);
+      removeEventListener("online", wake);
+      socketRef.current?.close();
+      socketRef.current = null;
     };
-    void id;
-    return () => ws.close();
   }, [space, active, loadFamily]);
 
   const socket: Socket = useMemo(
     () => ({
       send(message) {
         const ws = socketRef.current;
-        if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message));
-        else pending.current.push(message);
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          if (message.type === "input" || message.type === "steer") unconfirmed.current.set(message.requestId as string, message);
+          ws.send(JSON.stringify(message));
+        } else pending.current.push(message);
       },
     }),
     [],
   );
+
+  /** A runtime handler that fails says so, rather than leaving the owner wondering. */
+  const saying =
+    <A extends unknown[]>(what: string, handler: (...args: A) => Promise<void>) =>
+    async (...args: A) => {
+      try {
+        await handler(...args);
+      } catch (error) {
+        setError(`${what} failed: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    };
 
   const tree = useMemo(() => treeOf(members, active ?? -1, live), [members, active, live]);
   const repository = useMemo(
@@ -144,22 +227,22 @@ export function useMinervaRuntime(space: string, conversation: number | undefine
       ),
     [tree],
   );
-  const adapters = useMemo(() => ({ attachments: attachmentAdapter(space) }), [space]);
+  const adapters = useMemo(() => ({ attachments: attachmentAdapter(space, setError) }), [space]);
 
   const runtime = useExternalStoreRuntime<ThreadMessageLike>({
     messageRepository: repository,
     isRunning: Boolean(live?.run),
     convertMessage: (message) => message,
     adapters,
-    onNew: async (message) => {
+    onNew: saying("Sending", async (message: AppendMessage) => {
       socket.send({
         type: "input",
         text: textOf(message),
         attachments: (message.attachments ?? []).map((a) => a.id),
         requestId: requestId(),
       });
-    },
-    onEdit: async (message) => {
+    }),
+    onEdit: saying("Editing", async (message: AppendMessage) => {
       socket.send({
         type: "edit",
         before: Number(message.sourceId),
@@ -167,11 +250,11 @@ export function useMinervaRuntime(space: string, conversation: number | undefine
         attachments: (message.attachments ?? []).map((a) => a.id),
         requestId: requestId(),
       });
-    },
-    onReload: async (parentId) => {
+    }),
+    onReload: saying("Regenerating", async (parentId: string | null) => {
       if (parentId) socket.send({ type: "reload", before: Number(parentId), requestId: requestId() });
-    },
-    onCancel: async () => socket.send({ type: "abort" }),
+    }),
+    onCancel: saying("Stopping", async () => socket.send({ type: "abort" })),
     // Branch switching needs `setMessages` to exist; what was switched to arrives in
     // `unstable_onBranchChange`, as the visible branch's ids.
     setMessages: () => {},
@@ -182,5 +265,5 @@ export function useMinervaRuntime(space: string, conversation: number | undefine
     },
   });
 
-  return { runtime, socket, live, error, clearError: () => setError(undefined), active };
+  return { runtime, socket, live, error, connection, clearError: () => setError(undefined), active };
 }

@@ -62,10 +62,24 @@ export function App() {
   }, [space]);
   useEffect(loadRows, [loadRows, refresh]);
 
-  const { runtime, socket, live, error, clearError } = useMinervaRuntime(space, conversation, (id) => {
+  const { runtime, socket, live, error, connection, clearError } = useMinervaRuntime(space, conversation, (id) => {
     set({ c: String(id) }, conversation === undefined);
     setRefresh((n) => n + 1);
   });
+  // Anything that slips past every handler still says something.
+  const [stray, setStray] = useState<string | undefined>();
+  useEffect(() => {
+    const onRejection = (e: PromiseRejectionEvent) => setStray(String(e.reason?.message ?? e.reason));
+    const onError = (e: ErrorEvent) => setStray(e.message);
+    addEventListener("unhandledrejection", onRejection);
+    addEventListener("error", onError);
+    return () => {
+      removeEventListener("unhandledrejection", onRejection);
+      removeEventListener("error", onError);
+    };
+  }, []);
+  const shownError = error ?? stray;
+
   // A Turn settling changes the list (dates, new rows) and maybe the files.
   const running = Boolean(live?.run);
   useEffect(() => {
@@ -141,9 +155,15 @@ export function App() {
                 </button>
               )}
             </header>
-            {error && (
-              <div className="error" onClick={clearError}>
-                {error} ×
+            {/* Only once a connection has failed: "Connecting…" on every open would be noise. */}
+            {connection === "offline" && (
+              <div className="connection offline" role="status">
+                Can't reach Minerva. Reconnecting… Messages you send now go when it's back.
+              </div>
+            )}
+            {shownError && (
+              <div className="error" role="alert" onClick={() => (clearError(), setStray(undefined))}>
+                {shownError} ×
               </div>
             )}
             <Thread onOpenFile={openFile} />

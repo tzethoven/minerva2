@@ -361,7 +361,11 @@ export class V2Api {
       if (call.kind === "value") send(viewOf(call.value));
     });
 
-    const fail = (error: unknown) => send({ type: "error", message: messageOf(error) });
+    const fail = (error: unknown, requestId?: string) => send({ type: "error", message: messageOf(error), requestId });
+    // An input is acknowledged once it is committed. Until then the browser keeps it and sends it
+    // again after a reconnect, under the same request id, which Pi Durable answers with the same
+    // submission rather than a second one.
+    const accepted = (requestId: string) => send({ type: "accepted", requestId });
     type Message = { type?: string; text?: string; attachments?: string[]; toolCallId?: string; answer?: never; at?: number; before?: number; requestId?: string };
     handle = (raw) => {
       const message = raw as Message;
@@ -371,10 +375,13 @@ export class V2Api {
           void (async () => {
             const content = this.contentFor(space, message.text ?? "", message.attachments ?? []);
             await conversation.submit({ type: "input", content, requestId, whenBusy: "followUp" }, context);
-          })().catch(fail);
+            accepted(requestId);
+          })().catch((error) => fail(error, requestId));
           break;
         case "steer":
-          void conversation.submit({ type: "input", content: message.text ?? "", requestId, whenBusy: "steer" }, context).catch(fail);
+          void conversation
+            .submit({ type: "input", content: message.text ?? "", requestId, whenBusy: "steer" }, context)
+            .then(() => accepted(requestId), (error) => fail(error, requestId));
           break;
         case "abort":
           void conversation.abort(context).catch(fail);
@@ -391,8 +398,8 @@ export class V2Api {
         case "edit":
         case "reload":
           void this.#branch(space, conversation, message, requestId, context)
-            .then((forked) => send({ type: "forked", conversation: forked }))
-            .catch(fail);
+            .then((forked) => send({ type: "forked", conversation: forked, requestId }))
+            .catch((error) => fail(error, requestId));
           break;
         default:
           send({ type: "error", message: `Unknown message type: ${message.type}` });

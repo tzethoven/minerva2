@@ -88,3 +88,24 @@ test("a pasted picture is stored as an Attachment and sent to the Model as an im
   assert.match(content[0].text, new RegExp(path));
   phone.close();
 });
+
+test("an input is acknowledged, and sending it again after a reconnect makes no second message", async () => {
+  const s = await server([{ text: "Once." }, { text: "Twice?" }]);
+  const first = s.socket2();
+  const { conversation } = await first.until((f) => f.type === "ready", "ready");
+  first.send({ type: "input", text: "Only once", requestId: "r-1" });
+  await first.until((f) => f.type === "accepted" && f.requestId === "r-1", "the acknowledgement");
+  await first.until(settled, "the answer");
+  first.close();
+
+  // What a browser does on reconnect with an input it never saw acknowledged.
+  const again = s.socket2(conversation);
+  await again.until((f) => f.type === "ready", "ready");
+  again.send({ type: "input", text: "Only once", requestId: "r-1" });
+  await again.until((f) => f.type === "accepted" && f.requestId === "r-1", "the second acknowledgement");
+  const { body } = await s.get(`/api/v2/spaces/sport/conversations/${conversation}/family`);
+  const users = body.members[0].entries.filter((e: any) => e.kind === "pi.user");
+  assert.equal(users.length, 1);
+  assert.equal(body.members[0].entries.filter((e: any) => e.kind === "pi.assistant").length, 1);
+  again.close();
+});

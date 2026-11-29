@@ -15,7 +15,7 @@ person in the loop for a judgement no test can make, or a command only the owner
 | [0005](./0005-import-v1s-conversations.md) | Import v1's Conversations | AFK | 0002 | done |
 | [0006](./0006-run-v2-beside-v1.md) | Run v2 beside v1 on a copy of the Spaces | HITL | 0002, 0003 | done |
 | [0007](./0007-ui-spike-assistant-ui.md) | UI spike: assistant-ui, driven by Pi Durable's view | HITL | 0002, 0004 | done: go (`docs/adr/0004`) |
-| [0008](./0008-the-new-shell-survives-a-restart-and-a-failed-send.md) | The new Shell survives a restart and a failed send | AFK | 0007 | open |
+| [0008](./0008-the-new-shell-survives-a-restart-and-a-failed-send.md) | The new Shell survives a restart and a failed send | AFK | 0007 | done |
 | [0009](./0009-branches-without-surprises.md) | Branches without surprises | AFK | 0007 | open |
 | [0010](./0010-titles-rename-and-archive.md) | Titles, rename and archive | AFK | 0007 | open |
 | [0011](./0011-search-across-conversations.md) | Search across Conversations | AFK | 0007 | open |
