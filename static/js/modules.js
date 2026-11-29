@@ -90,8 +90,8 @@ input:not([type="checkbox"]):not([type="radio"]), select, textarea { min-width: 
 select {
   appearance: none; -webkit-appearance: none;
   padding-right: 30px;
-  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
-  background-position: right 15px center, right 10px center;
+  background-image: linear-gradient(45deg, transparent calc(50% - 0.75px), currentColor calc(50% - 0.75px), currentColor calc(50% + 0.75px), transparent calc(50% + 0.75px)), linear-gradient(135deg, transparent calc(50% - 0.75px), currentColor calc(50% - 0.75px), currentColor calc(50% + 0.75px), transparent calc(50% + 0.75px));
+  background-position: right 16px top calc(50% + 1px), right 11px top calc(50% + 1px);
   background-size: 5px 5px, 5px 5px;
   background-repeat: no-repeat;
   background-color: var(--bg-alt, rgba(127, 127, 127, 0.12));
