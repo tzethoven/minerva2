@@ -8,6 +8,7 @@ import { AssistantRuntimeProvider } from "@assistant-ui/react";
 import { useCallback, useEffect, useState } from "react";
 
 import { FileView, MemoryList } from "./Files.tsx";
+import { Appearance } from "./Appearance.tsx";
 import { ModulePane, useModules } from "./Modules.tsx";
 import { api, type ContextFigure, requestId, SocketContext, useMinervaRuntime } from "./runtime.tsx";
 import type { Live } from "./convert.ts";
@@ -58,6 +59,7 @@ export function App() {
   const [archivedRows, setArchivedRows] = useState<Row[]>([]);
   const [showArchived, setShowArchived] = useState(false);
   const [renaming, setRenaming] = useState<string | undefined>();
+  const [appearance, setAppearance] = useState(false);
   const [query, setQuery] = useState("");
   type Hit = { conversation: number; family: number; entry?: number; role: string; title?: string; line: string };
   const [hits, setHits] = useState<Hit[] | undefined>();
@@ -242,7 +244,10 @@ export function App() {
                 ))}
               </div>
             )}
-            <a className="legacy" href="/index.html?legacy=1">v1's Shell (no Attachments in v2)</a>
+            <div className="side-foot">
+              <button className="act" onClick={() => setAppearance(true)}>Appearance</button>
+              <a className="legacy" href="/index.html?legacy=1">v1's Shell</a>
+            </div>
           </aside>
           <main className="main">
             <header className="top">
@@ -320,6 +325,7 @@ export function App() {
             </section>
           )}
         </div>
+        {appearance && <Appearance onClose={() => setAppearance(false)} />}
       </AssistantRuntimeProvider>
     </SocketContext.Provider>
   );

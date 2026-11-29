@@ -16,7 +16,37 @@ a { color: var(--accent); }
 /* v1's theme names, which a Module's base sheet reads through the shadow root
    (static/js/modules.js): part of the Module contract, so the new Shell keeps them. */
 :root { --fg: var(--text); --bg-alt: var(--panel); --border: var(--line); --red: #c0392b; --blue: #2f6fb3;
-  --mono-font: ui-monospace, SFMono-Regular, Menlo, monospace; --column-max: 800px; }
+  --mono-font: ui-monospace, SFMono-Regular, Menlo, monospace; --column-max: 800px; color-scheme: light dark; }
+
+/* A v1 Theme (src/theme.js, docs/issues/0014) sets v1's five colours inline on :root, as v1
+   did, and `themed`. The Shell's own palette is then drawn from those five: the same colours a
+   Module reads, so the Shell and a Module agree in every Theme. */
+:root.themed {
+  --text: var(--fg); --line: var(--border); --accent: var(--red);
+  --muted: color-mix(in srgb, var(--fg) 62%, var(--bg));
+  --accent-soft: color-mix(in srgb, var(--red) 22%, var(--bg));
+  --user: color-mix(in srgb, var(--fg) 10%, var(--bg));
+  --bg-alt: var(--panel);
+  color-scheme: dark;
+}
+:root.themed.light { color-scheme: light; }
+:root.themed .act.primary { color: var(--bg); }
+
+/* v1's Backgrounds: a canvas behind everything, or a pattern on the body. The Shell's panes
+   stay opaque so text never sits on an animation; the transcript shows it. */
+#root { position: relative; z-index: 1; }
+:root { --bg-effect-intensity: 1; }
+#synapse-canvas, #rain-canvas, #constellations-canvas, #perlin-flow-canvas, #petals-canvas,
+#sparkles-canvas, #embers-canvas { opacity: var(--bg-effect-intensity, 1); }
+body.bg-pattern-dots {
+  background-image: radial-gradient(color-mix(in srgb, var(--bg-effect-color, var(--fg)) calc(5% * var(--bg-effect-intensity, 1)), transparent) 1px, transparent 1px);
+  background-size: 20px 20px; background-attachment: fixed;
+}
+body.bg-pattern-synapse {
+  background-image: linear-gradient(color-mix(in srgb, var(--bg-effect-color, var(--fg)) calc(3.5% * var(--bg-effect-intensity, 1)), transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--bg-effect-color, var(--fg)) calc(3.5% * var(--bg-effect-intensity, 1)), transparent) 1px, transparent 1px);
+  background-size: 24px 24px; background-attachment: fixed;
+}
 
 .shell { display: grid; grid-template-columns: 270px 1fr auto; height: 100dvh; }
 .side { background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; overflow-y: auto; padding: 10px; gap: 4px; }
@@ -33,7 +63,7 @@ a { color: var(--accent); }
 .tree-row { text-align: left; padding: 3px 8px; border-radius: 6px; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tree-row.open { background: var(--accent-soft); }
 .tree-row.dir { color: var(--muted); }
-.legacy { margin-top: auto; padding: 8px; font-size: 13px; }
+.legacy { padding: 8px; font-size: 13px; }
 
 .main { display: flex; flex-direction: column; min-width: 0; height: 100dvh; }
 .top { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
@@ -148,3 +178,19 @@ details.compaction > summary::-webkit-details-marker { display: none; }
 details.compaction .show { text-decoration: underline; margin-left: 6px; white-space: nowrap; }
 details.compaction[open] .show { display: none; }
 .compaction-summary { margin-top: 8px; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); color: var(--text); font-size: 14px; }
+
+.side-foot { margin-top: auto; display: flex; align-items: center; gap: 4px; padding-top: 8px; }
+.side-foot .legacy { margin: 0 0 0 auto; }
+.overlay { position: fixed; inset: 0; z-index: 10; background: color-mix(in srgb, black 35%, transparent); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.dialog { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; width: min(560px, 100%); max-height: 90dvh; overflow-y: auto; }
+.dialog-head { display: flex; align-items: center; justify-content: space-between; }
+.dialog-head h4 { margin: 0; }
+.themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; margin: 12px 0; }
+.theme { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px; border-radius: 10px; border: 2px solid transparent; }
+.theme.on { border-color: var(--accent); }
+.theme:hover { background: var(--panel); }
+.swatch { width: 100%; height: 40px; border-radius: 8px; border: 1px solid; display: flex; align-items: flex-end; gap: 4px; padding: 6px; }
+.swatch span { width: 14px; height: 6px; border-radius: 3px; }
+.theme-name { font-size: 12px; text-transform: capitalize; }
+.bg-pick { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.bg-pick select { font: inherit; padding: 4px 6px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }

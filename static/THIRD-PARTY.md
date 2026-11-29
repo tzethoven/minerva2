@@ -15,6 +15,10 @@ one file is deliberate, so replacing it stays a single-file job. None of the res
 is used — it is written against Odysseus's own HTTP API and message format,
 neither of which Minerva has.
 
+**The new Shell (`web/`) carries the same code**: `web/src/theme.js` is that file, copied for
+Themes and Backgrounds (docs/issues/0014). So retiring v1's Shell does not end the AGPL-3.0
+derivation; replacing `theme.js` does, and it is still a single-file job.
+
 ## What this means
 
 Minerva's frontend is a derivative work of an AGPL-3.0 project. That is fine
