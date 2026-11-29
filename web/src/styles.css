@@ -200,8 +200,10 @@ details.compaction[open] .show { display: none; }
 select {
   appearance: none; -webkit-appearance: none;
   padding-right: 30px;
-  background-image: linear-gradient(45deg, transparent calc(50% - 0.75px), currentColor calc(50% - 0.75px), currentColor calc(50% + 0.75px), transparent calc(50% + 0.75px)), linear-gradient(135deg, transparent calc(50% - 0.75px), currentColor calc(50% - 0.75px), currentColor calc(50% + 0.75px), transparent calc(50% + 0.75px));
-  background-position: right 17px center, right 11px center;
-  background-size: 6px 10px, 6px 10px;
+  /* Lucide's chevron-down (ISC), in the Theme's text colour: `--chevron`, set by the Shell's
+     theme.js, since an SVG background can't use currentColor. Grey where nothing sets it. */
+  background-image: var(--chevron, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"));
+  background-position: right 9px center;
+  background-size: 16px 16px;
   background-repeat: no-repeat;
 }

@@ -154,7 +154,24 @@ export function isLight(colors) {
 
 // ── Applying a Theme ──────────────────────────────────────────────────────────
 
+/**
+ * Lucide's chevron-down (ISC) in the text colour, for every dropdown (`styles.css` and a
+ * Module's base sheet read `--chevron`). An SVG background can't use `currentColor`, so the
+ * colour is written into it whenever the Theme changes.
+ */
+function applyChevron() {
+  const root = document.documentElement;
+  const color = getComputedStyle(root).getPropertyValue("--text").trim() || "#888";
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='${color}' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='m6 9 6 6 6-6'/></svg>`;
+  root.style.setProperty("--chevron", `url("data:image/svg+xml,${encodeURIComponent(svg)}")`);
+}
+
 function applyColors(colors) {
+  applyPalette(colors);
+  applyChevron();
+}
+
+function applyPalette(colors) {
   const style = document.documentElement.style;
   if (!colors) {
     // `auto`: the Shell's own palettes (`styles.css`), light or dark as the device is.
