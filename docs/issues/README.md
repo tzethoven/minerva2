@@ -24,6 +24,7 @@ person in the loop for a judgement no test can make, or a command only the owner
 | [0014](./0014-themes.md) | Themes and Appearance | AFK | 0007 | done |
 | [0015](./0015-skills-errands-and-module-fetch.md) | Skills, Errands and a Module's fetch | AFK | 0012 | done |
 | [0016](./0016-retire-v1s-shell-in-v2.md) | Retire v1's Shell in v2 | AFK | 0008, 0009, 0010, 0012 | open |
+| [0017](./0017-the-switch.md) | The Switch | HITL | 0005, 0006 | open |
 
 ## Not sliced yet
 
@@ -31,7 +32,6 @@ In rough order. Each becomes an issue when it is next.
 
 - **MCP servers** in a Conversation, configured per Space.
 - **Model tiers** (`docs/adr/0003`), including an Ollama provider on macbook-new.
-- **The Switch**: stop v1, import, point v2 at the real Spaces root. After 0016.
 - **A cloud Deploy**, a VM on the tailnet first.
 
 ## Parked

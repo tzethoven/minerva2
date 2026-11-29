@@ -37,7 +37,8 @@ const minerva = new Minerva({
   titles: true,
   onReport: (space, report) => console.error(`[minerva2] ${space.name}: ${report.kind}`, report.error),
 });
-const { server, stop } = createMinervaServer({ minerva, spacesRoot: config.spacesRoot });
+// `/` opens the new Shell (docs/issues/0017). v1's stays at /index.html?legacy=1 until 0016.
+const { server, stop } = createMinervaServer({ minerva, spacesRoot: config.spacesRoot, nextAtRoot: true });
 
 server.listen(config.port, config.host, () => {
   console.log(`[minerva2] listening on http://${config.host}:${config.port}  (pid ${process.pid})`);
