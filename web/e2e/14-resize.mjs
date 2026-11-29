@@ -1,0 +1,40 @@
+// Resizable panes: drag the sidebar's and the right pane's borders, kept on reload, reset by
+// a double-click, and the conversation never squeezed below 360px. Against the demo.
+import { chromium } from "playwright-core";
+const browser = await chromium.launch({ args: ["--host-resolver-rules=MAP devbox 127.0.0.1"] });
+const check = (ok, what) => (console.log(`${ok ? "ok    " : "FAILED"} ${what}`), ok || (process.exitCode = 1));
+const page = await browser.newPage({ viewport: { width: 1440, height: 860 } });
+const errors = [];
+page.on("pageerror", (e) => errors.push(e.message));
+await page.goto("http://devbox:7375/next/?space=demo&file=notes.txt");
+await page.waitForSelector(".right .file-head");
+const width = async (sel) => (await page.locator(sel).boundingBox()).width;
+const drag = async (handle, dx) => {
+  const box = await page.locator(handle).boundingBox();
+  const [x, y] = [box.x + box.width / 2, box.y + 300];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + dx / 2, y, { steps: 4 });
+  await page.mouse.move(x + dx, y, { steps: 4 });
+  await page.mouse.up();
+};
+const side0 = await width(".side");
+await drag(".main > .resizer", 80);
+check(Math.abs((await width(".side")) - (side0 + 80)) < 3, `the sidebar grows with the drag: ${side0} → ${await width(".side")}`);
+const right0 = await width(".right");
+await drag(".right > .resizer", -120);
+check(Math.abs((await width(".right")) - (right0 + 120)) < 3, `the right pane grows as its border moves left: ${right0} → ${await width(".right")}`);
+await page.reload();
+await page.waitForSelector(".right .file-head");
+check(Math.abs((await width(".side")) - (side0 + 80)) < 3 && Math.abs((await width(".right")) - (right0 + 120)) < 3, "both are kept on reload");
+await drag(".right > .resizer", -2000);
+check((await width(".main")) >= 359, `the conversation keeps at least 360px: ${await width(".main")}`);
+await page.dblclick(".right > .resizer");
+await page.dblclick(".main > .resizer");
+check(Math.abs((await width(".side")) - side0) < 3 && Math.abs((await width(".right")) - right0) < 3, "a double-click puts each back");
+const phone = await browser.newPage({ viewport: { width: 390, height: 844 } });
+await phone.goto("http://devbox:7375/next/?space=demo");
+await phone.waitForSelector(".side-foot");
+check((await phone.locator(".resizer:visible").count()) === 0, "no handles on a phone");
+check(errors.length === 0, `no page errors${errors.length ? ": " + errors.join("; ") : ""}`);
+await browser.close();

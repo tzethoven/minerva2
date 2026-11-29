@@ -5,10 +5,11 @@
  */
 
 import { AssistantRuntimeProvider } from "@assistant-ui/react";
-import { useCallback, useEffect, useState } from "react";
+import { type CSSProperties, useCallback, useEffect, useState } from "react";
 
 import { FileView, MemoryList } from "./Files.tsx";
 import { Appearance } from "./Appearance.tsx";
+import { Resizer, usePaneWidths } from "./Resizer.tsx";
 import { ModulePane, useModules } from "./Modules.tsx";
 import { api, type ContextFigure, requestId, SocketContext, useMinervaRuntime } from "./runtime.tsx";
 import type { Live } from "./convert.ts";
@@ -60,6 +61,7 @@ export function App() {
   const [showArchived, setShowArchived] = useState(false);
   const [renaming, setRenaming] = useState<string | undefined>();
   const [appearance, setAppearance] = useState(false);
+  const { widths, set: setWidth } = usePaneWidths();
   const [query, setQuery] = useState("");
   type Hit = { conversation: number; family: number; entry?: number; role: string; title?: string; line: string };
   const [hits, setHits] = useState<Hit[] | undefined>();
@@ -157,7 +159,7 @@ export function App() {
   return (
     <SocketContext.Provider value={{ socket, live, space }}>
       <AssistantRuntimeProvider runtime={runtime}>
-        <div className={`shell pane-${pane}`}>
+        <div className={`shell pane-${pane}`} style={{ "--side-w": `${widths.side}px`, "--right-w": `${widths.right}px` } as CSSProperties}>
           <aside className="side">
             <select className="space-pick" value={space} onChange={(e) => set({ space: e.target.value, c: undefined, file: undefined, module: undefined })}>
               {spaces.map((s) => (
@@ -250,6 +252,7 @@ export function App() {
             </div>
           </aside>
           <main className="main">
+            <Resizer width={widths.side} grows="right" label="Resize the sidebar" onChange={(w) => setWidth("side", w)} />
             <header className="top">
               <button className="act mobile-only" onClick={() => setPane("list")}>☰</button>
               {renaming !== undefined ? (
@@ -316,6 +319,7 @@ export function App() {
           </main>
           {(file || module) && (
             <section className="right">
+              <Resizer width={widths.right} grows="left" label="Resize this panel" onChange={(w) => setWidth("right", w)} />
               <button className="act mobile-only back" onClick={() => setPane("thread")}>‹ Back</button>
               {module ? (
                 <ModulePane key={`${space}/${module}`} space={space} name={module} onClose={() => set({ module: undefined })} />
