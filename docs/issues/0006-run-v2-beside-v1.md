@@ -25,12 +25,19 @@ keeps v1's name.
 
 ## On the Host
 
+**0. Share the copy's directory with Docker, once.** Docker Desktop mounts only the paths on its
+File sharing list, and v1's Spaces root is on it as an entry of its own, so a directory beside it is
+not covered. Settings → Resources → File sharing → **+** →
+`~/Documents/host-only/minerva2-spaces` → Apply & restart. Exactly that directory, never
+`host-only`, which holds the secrets; and not under `~/Documents/code`, which is the Mount. Applying
+restarts every container, the Devbox included.
+
 **1. Copy the Spaces**, without v1's Conversations: v2 does not read `.sessions/` (importing them is
 0005), and the Host's disk is nearly full. Check the size first.
 
 ```
 du -sh <v1 spaces root>
-rsync -a --exclude .sessions <v1 spaces root>/ ~/minerva2-spaces/
+rsync -a --exclude .sessions <v1 spaces root>/ ~/Documents/host-only/minerva2-spaces/
 ```
 
 **2. Write the env file**, `~/Documents/host-only/secrets/minerva2.env`: v1's credentials, and the
@@ -38,7 +45,7 @@ two v2 names.
 
 ```
 MINERVA2_HOST=<the Host's tailnet IP, as in minerva.env>
-MINERVA2_SPACES_ROOT=/Users/tzethoven/minerva2-spaces
+MINERVA2_SPACES_ROOT=/Users/tzethoven/Documents/host-only/minerva2-spaces
 AWS_BEARER_TOKEN_BEDROCK=<as in minerva.env>
 SERPER_API_KEY=<as in minerva.env>
 ```
@@ -71,7 +78,8 @@ it with Docker's privileges. It is short on purpose; read it before step 3.
 ## Acceptance criteria
 
 - [ ] The owner opens v2 from macbook-new and a phone over the tailnet, on a copied Space.
-- [ ] A `docker restart minerva2` in the middle of a Turn loses nothing the owner can see.
+- [x] A `docker restart minerva2` in the middle of a Turn loses nothing the owner can see. *Done on
+      the Host by the owner: the answer carried on streaming after the restart.*
       *Rehearsed in the Devbox* by `test/server.test.ts`: SIGTERM mid-answer, the process exits 0
       without waiting for the open socket, a new process on the same Spaces root picks the Turn up,
       and the Conversation has one message from the owner and one settled answer.
@@ -85,6 +93,10 @@ it with Docker's privileges. It is short on purpose; read it before step 3.
   image's exact `CMD` serving the Shell and `/api/spaces` from that tree.
 - **`bash` spills are not cleaned up** (0003) and land in the container's `/tmp`. A Deploy recreates
   the container and empties it; a container that runs for weeks does not. Worth a look at step 6.
+- **The first Deploy was refused with `mounts denied`**: the copy was in `~/minerva2-spaces`, then
+  beside v1's Spaces, and neither is on Docker Desktop's File sharing list. Step 0 is that fix, and
+  the only one: putting the copy *inside* v1's Spaces root avoids the setting but makes v1 list it as
+  a Space.
 - **No agent-directory volume.** v1 keeps pi's `auth.json` and settings in a named volume; v2 has
   neither, so the Spaces mount is the only state.
 
