@@ -18,7 +18,7 @@ person in the loop for a judgement no test can make, or a command only the owner
 | [0008](./0008-the-new-shell-survives-a-restart-and-a-failed-send.md) | The new Shell survives a restart and a failed send | AFK | 0007 | done |
 | [0009](./0009-branches-without-surprises.md) | Branches without surprises | AFK | 0007 | done |
 | [0010](./0010-titles-rename-and-archive.md) | Titles, rename and archive | AFK | 0007 | done |
-| [0011](./0011-search-across-conversations.md) | Search across Conversations | AFK | 0007 | open |
+| [0011](./0011-search-across-conversations.md) | Search across Conversations | AFK | 0007 | done |
 | [0012](./0012-memory-in-the-new-shell.md) | Memory in the new Shell | AFK | 0007 | open |
 | [0013](./0013-compaction-and-the-context-figure.md) | Compaction and the Context figure | AFK | 0007 | open |
 | [0014](./0014-themes.md) | Themes and Appearance | AFK | 0007 | open |

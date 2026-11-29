@@ -96,9 +96,14 @@ function ComposerAttachment() {
   );
 }
 
+/** The entries a drawn message is made of, so a search hit can find it (`data-entries`). */
+function useEntries(): string {
+  return useAuiState((s) => ((s.message.metadata?.custom as { entries?: number[] } | undefined)?.entries ?? []).join(" "));
+}
+
 function UserMessage({ onOpenFile }: { onOpenFile: (path: string) => void }) {
   return (
-    <MessagePrimitive.Root className="msg user">
+    <MessagePrimitive.Root className="msg user" data-entries={useEntries()}>
       <div className="bubble">
         <MessagePrimitive.Parts components={{ Text: Markdown, Image: UserImage }} />
         <div className="chips">
@@ -145,7 +150,7 @@ function BranchPicker() {
 
 function AssistantMessage() {
   return (
-    <MessagePrimitive.Root className="msg assistant">
+    <MessagePrimitive.Root className="msg assistant" data-entries={useEntries()}>
       <MessagePrimitive.Parts
         components={{
           Text: Markdown,

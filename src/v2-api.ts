@@ -76,6 +76,35 @@ export interface TreeNode {
 
 type Send = (message: unknown) => void;
 
+export interface SearchHit {
+  /** The Conversation to open: the one that wrote the entry. */
+  conversation: number;
+  family: number;
+  /** Absent for a hit on a Title. */
+  entry?: number;
+  role: "user" | "assistant" | "title";
+  title?: string;
+  line: string;
+  at?: string;
+}
+
+const ARCHIVED = "\u0000archived";
+
+function textOfContent(content: unknown): string {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  return content.flatMap((b: { type?: string; text?: string }) => (b.type === "text" && b.text ? [b.text] : [])).join("\n");
+}
+
+/** About 160 characters of `line` around the first match, so a long paragraph stays readable. */
+function excerpt(line: string, word: string): string {
+  // Markdown's markers read as noise in a one-line excerpt.
+  const flat = line.replace(/(\*\*|__|`+|^#+\s*|^>\s*)/g, "").replace(/\s+/g, " ").trim();
+  if (flat.length <= 160) return flat;
+  const at = Math.max(0, flat.toLowerCase().indexOf(word) - 60);
+  return `${at > 0 ? "…" : ""}${flat.slice(at, at + 160).trim()}${at + 160 < flat.length ? "…" : ""}`;
+}
+
 function sendJson(res: ServerResponse, status: number, body: unknown): void {
   const payload = JSON.stringify(body);
   res.writeHead(status, { "content-type": "application/json; charset=utf-8", "content-length": Buffer.byteLength(payload) });
@@ -272,6 +301,71 @@ export class V2Api {
     }
   }
 
+  /**
+   * Search a Space's Conversations (docs/issues/0011): every family that is not archived, every
+   * Branch, the owner's messages and Minerva's answers, and Titles. Newest first, one hit per
+   * message, with the line it matched on.
+   *
+   * A scan, not an index: entries are read from the Store as they are. An entry a fork inherits
+   * is read once, under the Conversation that wrote it, which is the one to open to see it.
+   */
+  async search(space: Space, query: string, context: Context, limit = 50): Promise<SearchHit[]> {
+    const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+    if (words.length === 0) return [];
+    const matches = (text: string) => {
+      const lower = text.toLowerCase();
+      return words.every((w) => lower.includes(w));
+    };
+    const harness = await this.#minerva.harness(space, context);
+    const records = await this.#records(harness, context);
+    const links = await this.#links(harness, records, context);
+    const hits: SearchHit[] = [];
+    const seen = new Set<number>();
+    const titles = new Map<number, string | undefined>();
+    const infoOf = async (root: number) => {
+      if (!titles.has(root)) {
+        const info = await harness.snapshot(ConversationInfo, root as ConversationId, context);
+        titles.set(root, info?.archived ? ARCHIVED : info?.title);
+      }
+      return titles.get(root);
+    };
+    for (const record of records) {
+      if (record.owner) continue;
+      const root = this.#rootOf(links, record.id);
+      const title = await infoOf(root);
+      if (title === ARCHIVED) continue;
+      const conversation = await harness.conversation(record.id, context);
+      if (!conversation) continue;
+      for (const entry of await this.#minerva.entries(conversation, context)) {
+        if (seen.has(entry.id) || (entry.kind !== "pi.user" && entry.kind !== "pi.assistant")) continue;
+        seen.add(entry.id);
+        const message = entry.model?.[0] as { content?: unknown; timestamp?: number } | undefined;
+        const text = textOfContent(message?.content).split(ATTACHED_MARK)[0]!;
+        if (!matches(text)) continue;
+        const line = text.split("\n").find((l) => matches(l)) ?? text.split("\n").find((l) => words.some((w) => l.toLowerCase().includes(w))) ?? text;
+        hits.push({
+          conversation: entry.conversationId,
+          family: root,
+          entry: entry.id,
+          role: entry.kind === "pi.user" ? "user" : "assistant",
+          title,
+          line: excerpt(line, words[0]!),
+          at: message?.timestamp ? new Date(message.timestamp).toISOString() : undefined,
+        });
+      }
+    }
+    // A Title that matches finds its family even when no message does.
+    for (const [root, title] of titles) {
+      if (title && title !== ARCHIVED && matches(title) && !hits.some((h) => h.family === root)) {
+        hits.push({ conversation: root, family: root, role: "title", title, line: title });
+      }
+    }
+    // Newest first by entry id, which the Store hands out in commit order. A message's own
+    // timestamp can't be trusted for this: imported ones are v1's, and a provider sets its own.
+    // Title hits go last.
+    return hits.sort((a, b) => (b.entry ?? -1) - (a.entry ?? -1)).slice(0, limit);
+  }
+
   // ---- Files ----
 
   tree(space: Space, maxEntries = 2000): TreeNode[] {
@@ -368,6 +462,12 @@ export class V2Api {
         const members = await this.family(space, Number(rest[1]), context);
         if (!members) sendJson(res, 404, { error: `No Conversation ${rest[1]} in ${space.name}` });
         else sendJson(res, 200, { members });
+        return true;
+      }
+      if (method === "GET" && rest[0] === "search") {
+        const started = Date.now();
+        const hits = await this.search(space, url.searchParams.get("q") ?? "", context);
+        sendJson(res, 200, { hits, ms: Date.now() - started });
         return true;
       }
       if (method === "GET" && rest[0] === "tree") {

@@ -80,7 +80,7 @@ function userMessage(entry: Entry, message: Message): Node["message"] {
       status: { type: "complete" },
       content: [],
     })),
-    metadata: { custom: { entry: entry.id } },
+    metadata: { custom: { entries: [entry.id] } },
   };
 }
 
@@ -124,9 +124,15 @@ export function chainOf(entries: Entry[], live?: Live): Node[] {
     } else if (entry.kind === "pi.assistant" && message) {
       const parts = assistantParts(message, results);
       if (!turn) {
-        turn = { message: { id: String(entry.id), role: "assistant", content: parts, status: { type: "complete", reason: "stop" } }, parentId: parent() };
+        turn = {
+          message: { id: String(entry.id), role: "assistant", content: parts, status: { type: "complete", reason: "stop" }, metadata: { custom: { entries: [entry.id] } } },
+          parentId: parent(),
+        };
         nodes.push(turn);
-      } else turn.message = { ...turn.message, content: [...(turn.message.content as Part[]), ...parts] };
+      } else {
+        const entries = [...((turn.message.metadata?.custom?.entries as number[]) ?? []), entry.id];
+        turn.message = { ...turn.message, content: [...(turn.message.content as Part[]), ...parts], metadata: { custom: { entries } } };
+      }
     } else if (entry.kind === "pi.compaction") {
       turn = undefined;
       nodes.push({
@@ -192,6 +198,10 @@ export function treeOf(members: Member[], active: number, live: Live | undefined
       const twin = ordered.find((o) => o.parentId === node.parentId && o.message.id !== node.message.id && sameMessage(o.message, node.message));
       if (twin) {
         alias.set(node.message.id, twin.message.id);
+        // So a search hit on the resent copy still finds the message it is drawn as.
+        const mine = (node.message.metadata?.custom?.entries as number[]) ?? [];
+        const theirs = (twin.message.metadata?.custom?.entries as number[]) ?? [];
+        twin.message = { ...twin.message, metadata: { custom: { ...twin.message.metadata?.custom, entries: [...theirs, ...mine] } } };
         if (member.id === active) real.set(twin.message.id, node.message.id);
         continue;
       }

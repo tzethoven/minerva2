@@ -57,6 +57,38 @@ export function App() {
   const [archivedRows, setArchivedRows] = useState<Row[]>([]);
   const [showArchived, setShowArchived] = useState(false);
   const [renaming, setRenaming] = useState<string | undefined>();
+  const [query, setQuery] = useState("");
+  type Hit = { conversation: number; family: number; entry?: number; role: string; title?: string; line: string };
+  const [hits, setHits] = useState<Hit[] | undefined>();
+  useEffect(() => {
+    const q = query.trim();
+    if (!q || !space) return setHits(undefined);
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      fetch(api(space, `search?q=${encodeURIComponent(q)}`), { signal: controller.signal })
+        .then((r) => r.json())
+        .then((b) => setHits(b.hits ?? []))
+        .catch(() => {});
+    }, 200);
+    return () => (clearTimeout(timer), controller.abort());
+  }, [query, space]);
+  const target = params.get("m") ? Number(params.get("m")) : undefined;
+  // A search hit: scroll to its message once it is drawn, and mark it for a moment.
+  useEffect(() => {
+    if (target === undefined) return;
+    let tries = 0;
+    const timer = setInterval(() => {
+      const el = [...document.querySelectorAll<HTMLElement>("[data-entries]")].find((e) => e.dataset.entries!.split(" ").includes(String(target)));
+      if (el || ++tries > 50) {
+        clearInterval(timer);
+        if (!el) return;
+        el.scrollIntoView({ block: "center" });
+        el.classList.add("found");
+        setTimeout(() => el.classList.remove("found"), 2500);
+      }
+    }, 100);
+    return () => clearInterval(timer);
+  }, [target, conversation]);
   const loadRows = useCallback(() => {
     if (!space) return;
     void fetch(api(space, "conversations"))
@@ -138,13 +170,35 @@ export function App() {
             >
               + New conversation
             </button>
-            <nav className="rows">
+            <input className="search" type="search" placeholder="Search this Space" value={query} onChange={(e) => setQuery(e.target.value)} />
+            {hits !== undefined && (
+              <nav className="rows hits">
+                {hits.length === 0 && <div className="row-meta none">Nothing found.</div>}
+                {hits.map((hit, i) => (
+                  <button
+                    key={i}
+                    className="row hit"
+                    onClick={() => {
+                      set({ c: String(hit.conversation), m: hit.entry === undefined ? undefined : String(hit.entry) });
+                      setPane("thread");
+                    }}
+                  >
+                    <span className="row-title">{hit.title ?? [...rows, ...archivedRows].find((r) => r.id === hit.family)?.firstMessage ?? "Conversation"}</span>
+                    <span className="hit-line">
+                      {hit.role === "assistant" ? "Minerva: " : hit.role === "user" ? "You: " : ""}
+                      {hit.line}
+                    </span>
+                  </button>
+                ))}
+              </nav>
+            )}
+            <nav className="rows" hidden={hits !== undefined}>
               {rows.map((row) => (
                 <button
                   key={row.id}
                   className={`row ${row.members.includes(conversation ?? -1) ? "on" : ""}`}
                   onClick={() => {
-                    set({ c: String(row.open) });
+                    set({ c: String(row.open), m: undefined });
                     setPane("thread");
                   }}
                 >
