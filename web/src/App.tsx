@@ -63,6 +63,32 @@ export function App() {
   const [renaming, setRenaming] = useState<string | undefined>();
   const [appearance, setAppearance] = useState(false);
   const { widths, set: setWidth } = usePaneWidths();
+  // The right pane over the conversation's space too (kept per device), like pi-web's.
+  const [expanded, setExpandedState] = useState(() => localStorage.getItem("minerva-expanded") === "1");
+  const setExpanded = (on: boolean) => {
+    setExpandedState(on);
+    try {
+      localStorage.setItem("minerva-expanded", on ? "1" : "0");
+    } catch {
+      // Private browsing: kept until the page closes.
+    }
+  };
+  const expandButton = (
+    <button className="act desktop-only expand" aria-label={expanded ? "Back to the conversation" : "Expand this panel"} title={expanded ? "Back to the conversation" : "Expand"} onClick={() => setExpanded(!expanded)}>
+      {/* Lucide's maximize-2 / minimize-2 (ISC). */}
+      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        {expanded ? (
+          <>
+            <path d="m14 10 7-7" /><path d="M20 10h-6V4" /><path d="m3 21 7-7" /><path d="M4 14h6v6" />
+          </>
+        ) : (
+          <>
+            <path d="M15 3h6v6" /><path d="m21 3-7 7" /><path d="m3 21 7-7" /><path d="M9 21H3v-6" />
+          </>
+        )}
+      </svg>
+    </button>
+  );
   const [query, setQuery] = useState("");
   type Hit = { conversation: number; family: number; entry?: number; role: string; title?: string; line: string };
   const [hits, setHits] = useState<Hit[] | undefined>();
@@ -160,13 +186,22 @@ export function App() {
   return (
     <SocketContext.Provider value={{ socket, live, space }}>
       <AssistantRuntimeProvider runtime={runtime}>
-        <div className={`shell pane-${pane}`} style={{ "--side-w": `${widths.side}px`, "--right-w": `${widths.right}px` } as CSSProperties}>
+        <div className={`shell pane-${pane} ${expanded && (file || module) ? "expanded" : ""}`} style={{ "--side-w": `${widths.side}px`, "--right-w": `${widths.right}px` } as CSSProperties}>
           <aside className="side">
+            <div className="side-top">
             <select className="space-pick" value={space} onChange={(e) => set({ space: e.target.value, c: undefined, file: undefined, module: undefined })}>
               {spaces.map((s) => (
                 <option key={s}>{s}</option>
               ))}
             </select>
+              {/* On a phone the sidebar is the whole screen: this is the way back without picking one. */}
+              <button className="act mobile-only side-close" aria-label="Close the sidebar" onClick={() => setPane("thread")}>
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M18 6 6 18" />
+                  <path d="m6 6 12 12" />
+                </svg>
+              </button>
+            </div>
             <button
               className="new"
               onClick={() => {
@@ -351,9 +386,9 @@ export function App() {
               <Resizer width={widths.right} grows="left" label="Resize this panel" onChange={(w) => setWidth("right", w)} />
               <button className="act mobile-only back" onClick={() => setPane("thread")}>‹ Back</button>
               {module ? (
-                <ModulePane key={`${space}/${module}`} space={space} name={module} onClose={() => set({ module: undefined })} />
+                <ModulePane key={`${space}/${module}`} space={space} name={module} tools={expandButton} onClose={() => set({ module: undefined })} />
               ) : (
-                <FileView key={`${space}/${file}`} space={space} path={file!} changes={refresh + committed} onClose={() => set({ file: undefined })} />
+                <FileView key={`${space}/${file}`} space={space} path={file!} changes={refresh + committed} tools={expandButton} onClose={() => set({ file: undefined })} />
               )}
             </section>
           )}

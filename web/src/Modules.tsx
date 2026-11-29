@@ -7,7 +7,7 @@
  * noticing. React owns the frame; inside `slot` nothing is React's.
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 type ModuleEntry = { id: string; name: string; path: string; description?: string; version?: string; title?: string };
 
@@ -26,7 +26,7 @@ export function useModules(space: string, refresh: number): (ModuleEntry & { tit
   return modules.map((m) => ({ ...m, title: m.name }));
 }
 
-export function ModulePane({ space, name, onClose }: { space: string; name: string; onClose: () => void }) {
+export function ModulePane({ space, name, onClose, tools }: { space: string; name: string; onClose: () => void; tools?: ReactNode }) {
   const root = useRef<HTMLDivElement>(null);
   const title = useRef<HTMLSpanElement>(null);
   const meta = useRef<HTMLDivElement>(null);
@@ -73,6 +73,7 @@ export function ModulePane({ space, name, onClose }: { space: string; name: stri
     <div className="module-pane" ref={root}>
       <div className="file-head">
         <span className="file-path" ref={title}>{name}</span>
+        {tools}
         <button className="act" ref={close} onClick={onClose}>×</button>
       </div>
       <div className="module-meta" ref={meta} />

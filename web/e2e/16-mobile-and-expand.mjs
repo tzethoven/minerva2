@@ -1,0 +1,41 @@
+// The phone's sidebar closes without picking a Conversation; the right pane expands over the
+// conversation and back, kept on reload. Against the demo.
+import { chromium } from "playwright-core";
+const browser = await chromium.launch({ args: ["--host-resolver-rules=MAP devbox 127.0.0.1"] });
+const check = (ok, what) => (console.log(`${ok ? "ok    " : "FAILED"} ${what}`), ok || (process.exitCode = 1));
+const errors = [];
+const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+phone.on("pageerror", (e) => errors.push(e.message));
+await phone.goto("http://devbox:7375/next/?space=demo");
+await phone.waitForSelector(".side-close");
+await phone.tap(".side-close");
+await phone.waitForSelector(".main .input", { state: "visible" });
+check(true, "× closes the phone's sidebar");
+await phone.tap(".mobile-only:has-text('☰')");
+await phone.waitForSelector(".side-close", { state: "visible" });
+check(await phone.locator(".main").isHidden(), "☰ opens it again");
+await phone.tap(".side-close");
+check(await phone.locator(".main").isVisible(), "and × closes it again");
+check((await phone.locator(".expand:visible").count()) === 0, "no expand on a phone");
+
+const page = await browser.newPage({ viewport: { width: 1280, height: 860 } });
+page.on("pageerror", (e) => errors.push(e.message));
+await page.goto("http://devbox:7375/next/?space=demo&module=workout");
+await page.waitForSelector(".right .expand");
+check((await page.locator(".side-close:visible").count()) === 0, "no × on the laptop's sidebar");
+await page.click(".right .expand");
+const right = await page.locator(".right").boundingBox();
+check(await page.locator(".main").isHidden() && right.x <= 271 && right.width > 1000, `expanded, the right pane takes the conversation's place: ${right.x}, ${right.width}`);
+await page.reload();
+await page.waitForSelector(".right .expand");
+check(await page.locator(".main").isHidden(), "kept on reload");
+await page.screenshot({ path: "/tmp/pw/expanded.png" });
+await page.click(".right .expand");
+check(await page.locator(".main").isVisible(), "and the same button brings the conversation back");
+await page.click(".right .expand");
+await page.click(".right .file-head button:has-text('×')");
+check(await page.locator(".main").isVisible(), "closing an expanded pane shows the conversation");
+await page.goto("http://devbox:7375/next/?space=demo");
+await page.evaluate(() => localStorage.setItem("minerva-expanded", "0"));
+check(errors.length === 0, `no page errors${errors.length ? ": " + errors.join("; ") : ""}`);
+await browser.close();

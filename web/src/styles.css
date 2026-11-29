@@ -152,6 +152,18 @@ body.bg-pattern-synapse {
 .module-meta { padding: 0 12px; color: var(--muted); font-size: 13px; }
 .module-slot { flex: 1; overflow: auto; padding: 12px; }
 .mobile-only { display: none; }
+.side-top { flex: none; display: flex; gap: 4px; align-items: center; }
+.side-top .space-pick { flex: 1; min-width: 0; }
+.side-close { display: none; padding: 4px; }
+.act.expand { display: inline-flex; align-items: center; padding: 4px 6px; }
+/* Expanded: the right pane takes the conversation's place; the sidebar stays. A phone already
+   shows one pane at a time, so it has no such state. */
+@media (min-width: 761px) {
+  .shell.expanded { grid-template-columns: var(--side-w, 270px) minmax(0, 1fr); }
+  .shell.expanded .main { display: none; }
+  .shell.expanded .right { width: auto; }
+  .shell.expanded .right > .resizer { display: none; }
+}
 
 /* A handle on a pane's left border: 8px to grab, a line to see while hovered or dragged. */
 .resizer { position: absolute; top: 0; bottom: 0; left: -4px; width: 8px; z-index: 5; cursor: col-resize; touch-action: none; }
@@ -182,6 +194,8 @@ body.resizing iframe { pointer-events: none; }
   .resizer { display: none; }
   .shell { grid-template-columns: 1fr; }
   .mobile-only { display: inline-block; }
+  .side-close.mobile-only { display: inline-flex; }
+  .desktop-only { display: none !important; }
   .side, .main, .right { display: none; width: 100%; }
   .pane-list .side, .pane-thread .main, .pane-files .right { display: flex; }
   .pane-files:not(:has(.right)) .main { display: flex; }

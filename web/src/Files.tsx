@@ -5,7 +5,7 @@
  * `/api/v2/spaces/:s/file`, which the fence guards (`src/v2-api.ts`).
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
@@ -123,7 +123,7 @@ export function MemoryList({ space, open, onOpen, changes }: { space: string; op
  * One file, read again whenever `changes` moves (every entry a Turn commits), so a file Minerva
  * rewrites mid-Turn updates here. An open edit is never overwritten: the owner is told instead.
  */
-export function FileView({ space, path, onClose, changes = 0 }: { space: string; path: string; onClose: () => void; changes?: number }) {
+export function FileView({ space, path, onClose, changes = 0, tools }: { space: string; path: string; onClose: () => void; changes?: number; tools?: ReactNode }) {
   const url = api(space, `file?path=${encodeURIComponent(path)}`);
   const kind = kindOf(path);
   const [text, setText] = useState<string | undefined>();
@@ -185,6 +185,7 @@ export function FileView({ space, path, onClose, changes = 0 }: { space: string;
             </>
           ))}
         <a className="act" href={url} target="_blank" rel="noreferrer">Open</a>
+        {tools}
         <button className="act" onClick={onClose}>×</button>
       </div>
       {status && <div className="file-status">{status}</div>}
