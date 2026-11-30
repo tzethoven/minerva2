@@ -33,7 +33,7 @@ check((await page.locator(".composer button:has-text('Stop')").count()) === 1, "
 await page.waitForSelector(".composer .act.primary:has-text('Send')", { timeout: 30000 });
 
 // A Module reads Memory.
-await page.click(".modules .row:has-text('Plan')");
+await page.click(".modules .tree-row:has-text('Plan')");
 // The Module draws in a shadow root, which innerText doesn't reach; CSS locators do.
 await page.waitForSelector(".right .refused", { timeout: 10000 }).catch(() => {});
 const text = [

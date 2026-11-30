@@ -13,7 +13,7 @@ await phone.waitForTimeout(1200);
 console.log("phone mid-answer:", JSON.stringify((await phone.locator(".msg.assistant").last().innerText().catch(() => "")).slice(0, 80)));
 console.log("laptop mid-answer:", JSON.stringify((await laptop.locator(".msg.assistant").last().innerText().catch(() => "")).slice(0, 80)));
 await phone.screenshot({ path: "/tmp/pw/13-joined.png" });
-await laptop.click(".modules .row:has-text('Workout')");
+await laptop.click(".modules .tree-row:has-text('Workout')");
 await laptop.waitForTimeout(1500);
 await laptop.screenshot({ path: "/tmp/pw/14-module.png" });
 await browser.close();

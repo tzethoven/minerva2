@@ -33,7 +33,7 @@ await page.fill(".editor", "# This week\n\nEdited in the new UI.\n");
 await page.click(".file-view button:has-text('Save')");
 await page.waitForSelector(".file-status:has-text('Saved')");
 // Module.
-await page.click(".modules .row:has-text('Workout')");
+await page.click(".modules .tree-row:has-text('Workout')");
 await page.waitForTimeout(1500);
 const ticks = page.locator(".module-slot").locator("input[type=checkbox]");
 console.log("module checkboxes:", await ticks.count());

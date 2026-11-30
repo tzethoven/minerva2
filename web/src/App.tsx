@@ -299,10 +299,10 @@ export function App() {
             </div>
             <div className="side-bottom">
             {modules.length > 0 && (
-              <div className="modules">
+              <div className="modules tree">
                 <div className="side-head">Modules</div>
                 {modules.map((m) => (
-                  <button key={m.name} className={`row ${module === m.name ? "on" : ""}`} onClick={() => (set({ module: m.name, file: undefined }), setPane("files"))}>
+                  <button key={m.name} className={`tree-row file ${module === m.name || module === m.id ? "open" : ""}`} onClick={() => (set({ module: m.name, file: undefined }), setPane("files"))}>
                     {m.title ?? m.name}
                   </button>
                 ))}

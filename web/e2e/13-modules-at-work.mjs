@@ -12,13 +12,13 @@ await page.waitForSelector(".input");
 const name = `m${Date.now() % 100000}`;
 await page.fill(".input", `Please build a module called ${name}`);
 await page.keyboard.press("Enter");
-await page.waitForSelector(`.modules .row:has-text('${name}')`, { timeout: 30000 });
+await page.waitForSelector(`.modules .tree-row:has-text('${name}')`, { timeout: 30000 });
 check(true, "the Module Minerva wrote is in the sidebar once the Turn settles");
-await page.click(`.modules .row:has-text('${name}')`);
+await page.click(`.modules .tree-row:has-text('${name}')`);
 await page.waitForSelector(`.right .built:has-text('Hello from ${name}')`, { timeout: 10000 });
 check(true, "and it mounts");
 
-await page.click(".modules .row:has-text('Coach')");
+await page.click(".modules .tree-row:has-text('Coach')");
 await page.waitForSelector(".right .suggest");
 await page.click(".right .suggest");
 await page.waitForSelector(".right .status:has-text('Written.')", { timeout: 30000 });

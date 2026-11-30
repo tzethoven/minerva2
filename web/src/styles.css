@@ -63,6 +63,8 @@ body.bg-pattern-synapse {
 .space-pick { font: inherit; padding: 6px 30px 6px 8px; border-radius: 8px; border: 1px solid var(--line); background-color: var(--bg); color: var(--text); }
 .new { text-align: left; padding: 8px; border-radius: 8px; color: var(--accent); }
 .new:hover, .row:hover, .tree-row:hover { background: var(--line); }
+/* Keyboard focus, the same everywhere in the sidebar. */
+.side button:focus-visible, .side a:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .rows { display: flex; flex-direction: column; }
 .row { text-align: left; padding: 7px 8px; border-radius: 8px; display: flex; flex-direction: column; }
 .row.on { background: var(--accent-soft); }
@@ -70,8 +72,11 @@ body.bg-pattern-synapse {
 .row-meta { font-size: 12px; color: var(--muted); }
 .side-head { margin-top: 12px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); padding: 0 8px; }
 .tree { display: flex; flex-direction: column; }
-.tree-row { text-align: left; padding: 3px 8px; border-radius: 6px; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tree-row.open { background: var(--accent-soft); }
+/* One look for every one-line item at the bottom of the sidebar (Modules, Files, Memory): the
+   same height, hover and selection, whatever it opens. */
+.tree-row { text-align: left; padding: 4px 8px; min-height: 28px; border-radius: 6px; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tree-row.open, .tree-row.open:hover { background: var(--accent-soft); }
+.row.on:hover { background: var(--accent-soft); }
 .tree-row.dir { color: var(--muted); }
 .legacy { padding: 8px; font-size: 13px; }
 
